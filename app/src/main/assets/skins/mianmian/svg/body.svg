@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240" color-interpolation="sRGB">
+<g transform="translate(3.6 3.6) scale(.97)">
+<defs><radialGradient id="cream" cx="40%" cy="32%" r="72%"><stop stop-color="#fff8e5"/><stop offset=".68" stop-color="#ffe3b1"/><stop offset="1" stop-color="#edbb9d"/></radialGradient></defs>
+<path d="M120 28 C172 27 214 69 214 121 C215 174 176 215 120 215 C64 215 25 177 26 125 C26 72 66 30 120 28Z" fill="url(#cream)" stroke="#fff1e2" stroke-width="2.4"/>
+</g></svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240" color-interpolation="sRGB">
+<g transform="translate(3.6 3.6) scale(.97)">
+<defs><linearGradient id="lavender" x2=".66" y2="1"><stop stop-color="#d9e5ff"/><stop offset=".53" stop-color="#a9bbff"/><stop offset="1" stop-color="#7889df"/></linearGradient></defs>
+<path d="M28 143 C22 97 44 51 82 32 C115 15 156 23 176 40 C191 52 191 67 179 69 C172 70 169 63 166 59 C156 48 140 47 130 54 C114 65 119 84 105 96 C90 109 72 98 55 108 C42 115 34 127 28 143Z" fill="url(#lavender)"/>
+<path d="M38 101 C47 67 64 50 87 40 C111 29 137 30 153 36" fill="none" stroke="#f4f7ff" stroke-opacity=".44" stroke-width="4" stroke-linecap="round"/>
+</g></svg>

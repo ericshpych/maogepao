@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "id": "onigiri",
+  "name": "饭团",
+  "subtitle": "奶白海苔饭团",
+  "renderer": "onigiri",
+  "canvas": { "widthDp": 80, "heightDp": 80 },
+  "scale": 1.0,
+  "halo": false,
+  "layers": {},
+  "layerOrder": [],
+  "status": {
+    "style": "dot",
+    "anchor": { "x": 0.80, "y": 0.84 },
+    "sizeDp": 7.0,
+    "colors": {
+      "connected": "#8FC9A2",
+      "connecting": "#E8C98A",
+      "disconnected": "#D9A79B"
+    }
+  },
+  "badge": {
+    "style": "dot",
+    "anchor": { "x": 0.83, "y": 0.16 },
+    "sizeDp": 14.0,
+    "textSizeSp": 9.0,
+    "background": "#FF5A5F",
+    "textColor": "#FFFFFF",
+    "border": "#FFFFFF"
+  },
+  "animation": {
+    "breathScale": 0.018,
+    "breathPeriodMs": 3200,
+    "blinkMinMs": 4200,
+    "blinkMaxMs": 7800,
+    "floatDp": 1.2,
+    "hopHeightDp": 8.0,
+    "hopDurationMs": 500,
+    "notifyHopHeightDp": 14.0,
+    "notifyHopDurationMs": 520,
+    "squash": 0.08,
+    "roamRadiusDp": 8.0,
+    "roamPauseMinMs": 1600,
+    "roamPauseMaxMs": 3200
+  }
+}

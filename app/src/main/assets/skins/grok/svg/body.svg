@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80"><title>body</title>
+<defs><radialGradient id="fur" cx=".35" cy=".25" r=".9"><stop offset="0" stop-color="#16181D"/><stop offset="1" stop-color="#0A0B0E"/></radialGradient></defs><g transform="translate(39.2242,70.0606) scale(0.38788)"><g id="rim_light" opacity=".78" fill="#A9C2DC" stroke="#A9C2DC" stroke-width="3.8" stroke-linejoin="round">
+ <path d="M-26,-18 C-58,-14 -66,-50 -46,-64" fill="none" stroke-width="15.8" stroke-linecap="round"/>
+ <ellipse cx="-24" cy="-14" rx="15" ry="15"/><ellipse cx="24" cy="-14" rx="15" ry="15"/>
+ <path d="M-33,-4 C-38,-34 -26,-62 0,-62 C26,-62 38,-34 33,-4 Z"/>
+ <ellipse cx="-13" cy="-4" rx="11" ry="7"/><ellipse cx="13" cy="-4" rx="11" ry="7"/>
+ <g transform="translate(-37,-117) scale(-1,1)"><path d="M-17,14 Q-17,-26 6,-42 Q19,-28 19,9 Z"/></g><g transform="translate(37,-117) scale(1,1)"><path d="M-17,14 Q-17,-26 6,-42 Q19,-28 19,9 Z"/></g>
+ <ellipse cx="0" cy="-83" rx="61" ry="47"/></g><g id="body_fill">
+ <path id="tail" d="M-26,-18 C-58,-14 -66,-50 -46,-64" fill="none" stroke="#0A0B0E" stroke-width="12" stroke-linecap="round"/>
+ <ellipse cx="-24" cy="-14" rx="15" ry="15" fill="url(#fur)"/><ellipse cx="24" cy="-14" rx="15" ry="15" fill="url(#fur)"/>
+ <path d="M-33,-4 C-38,-34 -26,-62 0,-62 C26,-62 38,-34 33,-4 Z" fill="url(#fur)"/>
+ <ellipse cx="-13" cy="-4" rx="11" ry="7" fill="#0A0B0E"/><ellipse cx="13" cy="-4" rx="11" ry="7" fill="#0A0B0E"/>
+ <path id="collar" d="M-28,-42 Q0,-28 28,-42" fill="none" stroke="#363D4A" stroke-width="6" stroke-linecap="round"/>
+ <g transform="translate(-37,-117) scale(-1,1)"><path d="M-17,14 Q-17,-26 6,-42 Q19,-28 19,9 Z" fill="url(#fur)"/><path id="ear_inner_l" d="M-7,3 Q-6,-19 6,-31 Q15,-19 17,1 Z" fill="#F2A0B3"/></g><g transform="translate(37,-117) scale(1,1)"><path d="M-17,14 Q-17,-26 6,-42 Q19,-28 19,9 Z" fill="url(#fur)"/><path id="ear_inner_r" d="M-7,3 Q-6,-19 6,-31 Q15,-19 17,1 Z" fill="#F2A0B3"/></g>
+ <ellipse cx="0" cy="-83" rx="61" ry="47" fill="url(#fur)"/></g></g></svg>

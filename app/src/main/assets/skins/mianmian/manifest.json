@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "id": "mianmian",
+  "name": "绵绵",
+  "subtitle": "圆滚滚的蓝卷团子",
+  "renderer": "layered",
+  "canvas": { "widthDp": 80, "heightDp": 80 },
+  "scale": 1.0,
+  "halo": false,
+  "layers": {
+    "body": "png_3x/body.png",
+    "tuft": "png_3x/tuft.png",
+    "blush": "png_3x/blush.png",
+    "eyesOpen": "png_3x/eyes_open.png",
+    "eyesClosed": "png_3x/eyes_closed.png",
+    "mouth": "png_3x/mouth.png"
+  },
+  "layerOrder": ["body", "tuft", "blush", "eyes", "mouth"],
+  "status": {
+    "style": "dot",
+    "anchor": { "x": 0.84, "y": 0.84 },
+    "sizeDp": 7.0,
+    "colors": {
+      "connected": "#8FC9A2",
+      "connecting": "#E8C98A",
+      "disconnected": "#D9A79B"
+    }
+  },
+  "badge": {
+    "style": "dot",
+    "anchor": { "x": 0.86, "y": 0.16 },
+    "sizeDp": 14.0,
+    "textSizeSp": 9.0,
+    "background": "#FF5A5F",
+    "textColor": "#FFFFFF",
+    "border": "#FFFFFF"
+  },
+  "animation": {
+    "breathScale": 0.020,
+    "breathPeriodMs": 3200,
+    "blinkMinMs": 3000,
+    "blinkMaxMs": 6200,
+    "floatDp": 1.4,
+    "hopHeightDp": 11.0,
+    "hopDurationMs": 500,
+    "notifyHopHeightDp": 18.0,
+    "notifyHopDurationMs": 540,
+    "squash": 0.09,
+    "roamRadiusDp": 10.0,
+    "roamPauseMinMs": 1800,
+    "roamPauseMaxMs": 3600
+  }
+}

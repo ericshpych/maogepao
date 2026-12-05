@@ -1,0 +1,2 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80"><title>status_glow_connecting</title>
+<defs><radialGradient id="g"><stop offset="0" stop-color="#FFB020" stop-opacity=".75"/><stop offset="1" stop-color="#FFB020" stop-opacity="0"/></radialGradient></defs><g transform="translate(39.2242,70.0606) scale(0.38788)"><circle cx="0" cy="-30" r="30" fill="url(#g)"/></g></svg>
