@@ -1,6 +1,7 @@
 package com.pico.notificationpet.content
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -8,7 +9,6 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -64,10 +64,11 @@ import kotlin.random.Random
 /**
  * Skin-agnostic pet renderer.
  *
- * All skins share the same behavior: status indication, unread badge, idle
- * breathing/blinking, short hops, notification jump and click wobble. Qiqi
- * supplies bell/ear-side layers for status and badge; the other skins use the
- * generic dot/overlay drawing.
+ * All four pets share one restrained time language: the same breath period,
+ * blink distribution, notification beat and amplitude caps. Personality lives
+ * in the shape of the motion: Qiqi sways like a bell, Mianmian squashes like
+ * dough, Piaopiao floats, and the onigiri rolls and bounces. Status, unread and
+ * tap reactions use separate channels so they never cancel the idle loop.
  */
 @Composable
 fun SkinPet(
@@ -83,31 +84,31 @@ fun SkinPet(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
-    val animation = skin.animation
+    val motion = skin.motionProfile()
     val infinite = rememberInfiniteTransition(label = "skin_${skin.id}")
 
     val breath by infinite.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = keyframes {
-                durationMillis = animation.breathPeriodMs
-                0f at 0 using FastOutSlowInEasing
-                1f at (animation.breathPeriodMs * 0.42f).toInt() using LinearOutSlowInEasing
-                0.9f at (animation.breathPeriodMs * 0.56f).toInt()
-                0.35f at (animation.breathPeriodMs * 0.80f).toInt() using FastOutSlowInEasing
-                0f at animation.breathPeriodMs
-            },
-            repeatMode = RepeatMode.Restart,
+            animation = tween(
+                durationMillis = PetMotionTiming.BREATH_PERIOD_MS / 2,
+                easing = FastOutSlowInEasing,
+            ),
+            repeatMode = RepeatMode.Reverse,
         ),
         label = "breath",
     )
 
+    // 飘飘 keeps a continuous slow float; the other three stay grounded.
     val floatPhase by infinite.animateFloat(
         initialValue = -1f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(4600, easing = FastOutSlowInEasing),
+            animation = tween(
+                durationMillis = motion.floatPeriodMs.coerceAtLeast(4_600),
+                easing = FastOutSlowInEasing,
+            ),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "float",
@@ -117,30 +118,61 @@ fun SkinPet(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(if (status == ConnectionState.Connecting) 1100 else 3000),
+            animation = tween(
+                durationMillis = if (status == ConnectionState.Connecting) 2_600 else 3_200,
+                easing = FastOutSlowInEasing,
+            ),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "status_pulse",
     )
 
+    // Shared expression channels.
     val blink = remember { Animatable(1f) }
     val look = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
-    val jumpX = remember { Animatable(0f) }
-    val lift = remember { Animatable(0f) }
-    val squash = remember { Animatable(0f) }
-    val wobble = remember { Animatable(0f) }
-    val headUp = remember { Animatable(0f) }
     val happy = remember { Animatable(0f) }
+    val headUp = remember { Animatable(0f) }
     val dim = remember { Animatable(1f) }
     val badgePop = remember { Animatable(1f) }
+
+    // Idle personality channels.
+    val idleTilt = remember { Animatable(0f) }
+    val idleSquash = remember { Animatable(0f) }
+    val idleLift = remember { Animatable(0f) }
+    val idleSway = remember { Animatable(0f) }
+
+    // Notification channels stay separate from idle so a reaction never
+    // cancels the idle loop (and vice versa).
+    val reactTilt = remember { Animatable(0f) }
+    val reactSquash = remember { Animatable(0f) }
+    val reactLift = remember { Animatable(0f) }
+    val reactSway = remember { Animatable(0f) }
+
+    // Tap, connection and unread each have their own channel.
+    val tapTilt = remember { Animatable(0f) }
+    val statusTilt = remember { Animatable(0f) }
+    val statusLift = remember { Animatable(0f) }
+    val unreadTilt = remember { Animatable(0f) }
     val blinkMutex = remember { Mutex() }
 
     val blinkOnce: suspend () -> Unit = remember {
         suspend {
             blinkMutex.withLock {
                 blink.snapTo(1f)
-                blink.animateTo(0.05f, tween(85, easing = FastOutLinearInEasing))
-                blink.animateTo(1f, tween(150, easing = FastOutSlowInEasing))
+                blink.animateTo(
+                    targetValue = 0.05f,
+                    animationSpec = tween(
+                        durationMillis = PetMotionTiming.BLINK_CLOSE_MS,
+                        easing = FastOutLinearInEasing,
+                    ),
+                )
+                blink.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = PetMotionTiming.BLINK_OPEN_MS,
+                        easing = FastOutSlowInEasing,
+                    ),
+                )
             }
             Unit
         }
@@ -159,56 +191,38 @@ fun SkinPet(
 
     LaunchedEffect(Unit) {
         while (true) {
-            delay(Random.nextLong(animation.blinkMinMs, animation.blinkMaxMs))
+            delay(Random.nextLong(PetMotionTiming.BLINK_MIN_MS, PetMotionTiming.BLINK_MAX_MS))
             blinkOnce()
         }
     }
 
-    // Shared small roaming: short hops, glances and pauses.
-    LaunchedEffect(Unit) {
-        delay(Random.nextLong(1_300, 2_600))
+    // One personality beat every 9-16 s; occasional glances in between.
+    LaunchedEffect(motion.style) {
+        delay(Random.nextLong(1_400L, 2_600L))
         while (true) {
             when (Random.nextInt(100)) {
-                in 0..34 -> {
-                    val targetX = (Random.nextFloat() * 2f - 1f) * animation.roamRadiusDp
-                    squash.animateTo(1f, tween((animation.hopDurationMs * 0.22f).toInt(), easing = FastOutSlowInEasing))
-                    coroutineScope {
-                        launch {
-                            jumpX.animateTo(
-                                targetValue = targetX,
-                                animationSpec = tween(animation.hopDurationMs, easing = FastOutSlowInEasing),
-                            )
-                        }
-                        launch {
-                            lift.animateTo(
-                                targetValue = -animation.hopHeightDp,
-                                animationSpec = tween(
-                                    (animation.hopDurationMs * 0.32f).toInt(),
-                                    easing = FastOutLinearInEasing,
-                                ),
-                            )
-                            lift.animateTo(
-                                targetValue = 0f,
-                                animationSpec = tween(
-                                    (animation.hopDurationMs * 0.68f).toInt(),
-                                    easing = FastOutSlowInEasing,
-                                ),
-                            )
-                        }
-                    }
-                    squash.animateTo(1.2f, tween(85, easing = FastOutLinearInEasing))
-                    squash.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 300f))
+                in 0..54 -> personalityIdle(
+                    motion = motion,
+                    tilt = idleTilt,
+                    squash = idleSquash,
+                    lift = idleLift,
+                    sway = idleSway,
+                )
+                in 55..79 -> {
+                    val dx = if (Random.nextBoolean()) 1.2f else -1.2f
+                    look.animateTo(
+                        targetValue = Offset(dx, 0f),
+                        animationSpec = tween(420, easing = FastOutSlowInEasing),
+                    )
+                    delay(650)
+                    look.animateTo(
+                        targetValue = Offset.Zero,
+                        animationSpec = tween(520, easing = FastOutSlowInEasing),
+                    )
                 }
-                in 35..64 -> {
-                    val dx = if (Random.nextBoolean()) 1.8f else -1.8f
-                    look.animateTo(Offset(dx, 0f), tween(460, easing = FastOutSlowInEasing))
-                    delay(Random.nextLong(750, 1_150))
-                    look.animateTo(Offset.Zero, tween(620, easing = FastOutSlowInEasing))
-                }
-                in 65..80 -> blinkOnce()
-                else -> delay(Random.nextLong(700, 1_500))
+                else -> delay(Random.nextLong(800L, 1_500L))
             }
-            delay(Random.nextLong(animation.roamPauseMinMs, animation.roamPauseMaxMs))
+            delay(Random.nextLong(PetMotionTiming.IDLE_MIN_MS, PetMotionTiming.IDLE_MAX_MS))
         }
     }
 
@@ -219,32 +233,56 @@ fun SkinPet(
         )
     }
 
+    // Streaming keeps a subtle listening lean; connecting leans a little
+    // further and turns the status light amber. No flashing loop.
+    LaunchedEffect(status) {
+        val targetTilt = when (status) {
+            ConnectionState.Connecting -> motion.statusTiltDeg * 1.25f
+            ConnectionState.Connected -> motion.statusTiltDeg
+            ConnectionState.Disconnected -> 0f
+        }
+        val targetLift = when (status) {
+            ConnectionState.Connecting -> motion.statusLiftDp * 1.25f
+            ConnectionState.Connected -> motion.statusLiftDp
+            ConnectionState.Disconnected -> 0f
+        }
+        statusTilt.animateTo(targetTilt, tween(900, easing = FastOutSlowInEasing))
+        statusLift.animateTo(targetLift, tween(900, easing = FastOutSlowInEasing))
+    }
+
     LaunchedEffect(pulse) {
         if (pulse == 0) return@LaunchedEffect
         dim.animateTo(1f, tween(200))
         launch {
-            headUp.animateTo(1f, tween(160, easing = FastOutSlowInEasing))
-            delay(150)
-            headUp.animateTo(0f, tween(360, easing = FastOutSlowInEasing))
-        }
-        launch {
-            squash.animateTo(1f, tween(120, easing = FastOutSlowInEasing))
-            lift.animateTo(
-                targetValue = -animation.notifyHopHeightDp,
-                animationSpec = tween(180, easing = FastOutLinearInEasing),
-            )
-            lift.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 260f))
-            squash.animateTo(1.25f, tween(80, easing = FastOutLinearInEasing))
-            squash.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 300f))
+            headUp.animateTo(1f, tween(140, easing = FastOutSlowInEasing))
+            delay(160)
+            headUp.animateTo(0f, tween(320, easing = FastOutSlowInEasing))
         }
         launch { flashHappy() }
+        notificationReaction(
+            motion = motion,
+            tilt = reactTilt,
+            squash = reactSquash,
+            lift = reactLift,
+            sway = reactSway,
+        )
     }
 
     LaunchedEffect(unreadCount) {
         if (unreadCount > 0) {
-            badgePop.snapTo(0.4f)
-            badgePop.animateTo(1.18f, spring(dampingRatio = 0.40f, stiffness = 500f))
-            badgePop.animateTo(1f, spring(dampingRatio = 0.60f, stiffness = 350f))
+            badgePop.snapTo(0.85f)
+            badgePop.animateTo(1.10f, spring(dampingRatio = 0.50f, stiffness = 380f))
+            badgePop.animateTo(1f, spring(dampingRatio = 0.70f, stiffness = 300f))
+            launch {
+                unreadTilt.animateTo(
+                    targetValue = motion.unreadTiltDeg,
+                    animationSpec = tween(180, easing = FastOutSlowInEasing),
+                )
+                delay(260)
+                unreadTilt.animateTo(0f, spring(dampingRatio = 0.70f, stiffness = 200f))
+            }
+        } else {
+            unreadTilt.animateTo(0f, tween(300))
         }
     }
 
@@ -258,7 +296,7 @@ fun SkinPet(
     }
     val glowAlpha = when (status) {
         ConnectionState.Connected -> 0.65f + 0.35f * statusPulse
-        ConnectionState.Connecting -> 0.35f + 0.65f * statusPulse
+        ConnectionState.Connecting -> 0.62f + 0.28f * statusPulse
         ConnectionState.Disconnected -> 0f
     }
 
@@ -266,14 +304,40 @@ fun SkinPet(
         modifier = modifier
             .size(canvasWidth, canvasHeight)
             .graphicsLayer {
-                val floatY = -(0.45f + (floatPhase + 1f) * 0.48f) * (animation.floatDp / 1.4f)
-                scaleX = 1f + breath * animation.breathScale * 0.7f + squash.value * 0.05f
-                scaleY = 1f + breath * animation.breathScale - squash.value * 0.07f
-                rotationZ = wobble.value + look.value.x * 0.35f
-                translationX = jumpX.value.dp.toPx()
-                translationY = (lift.value.dp + floatY.dp).toPx()
+                val totalTilt = (
+                    idleTilt.value + reactTilt.value + tapTilt.value +
+                        statusTilt.value + unreadTilt.value
+                    ).coerceIn(
+                    -PetMotionTiming.MAX_ROTATION_DEG,
+                    PetMotionTiming.MAX_ROTATION_DEG,
+                )
+                val totalSquash = (idleSquash.value + reactSquash.value).coerceIn(
+                    -PetMotionTiming.MAX_SQUASH,
+                    PetMotionTiming.MAX_SQUASH,
+                )
+                val totalLift = (idleLift.value + reactLift.value + statusLift.value).coerceIn(
+                    -PetMotionTiming.MAX_LIFT_DP,
+                    PetMotionTiming.MAX_LIFT_DP,
+                )
+                val totalSway = (idleSway.value + reactSway.value).coerceIn(-2f, 2f)
+                val continuousFloat = if (motion.style == PetMotionStyle.Float) {
+                    -(0.45f + (floatPhase + 1f) * 0.48f) * (motion.idleLiftDp / 1.4f)
+                } else {
+                    0f
+                }
+                scaleX = 1f + breath * motion.breathScale * 0.7f + totalSquash * 0.55f
+                scaleY = 1f + breath * motion.breathScale - totalSquash
+                rotationZ = (totalTilt + look.value.x * 0.35f).coerceIn(
+                    -PetMotionTiming.MAX_ROTATION_DEG,
+                    PetMotionTiming.MAX_ROTATION_DEG,
+                )
+                translationX = totalSway.dp.toPx()
+                translationY = (totalLift + continuousFloat).coerceIn(
+                    -PetMotionTiming.MAX_LIFT_DP,
+                    PetMotionTiming.MAX_LIFT_DP,
+                ).dp.toPx()
                 alpha = dim.value
-                transformOrigin = TransformOrigin(0.5f, 0.92f)
+                transformOrigin = TransformOrigin(0.5f, motion.pivotY)
             }
             .semantics {
                 contentDescription = "通知宠物"
@@ -287,11 +351,10 @@ fun SkinPet(
                     onTap = {
                         onTap()
                         scope.launch {
-                            wobble.snapTo(0f)
-                            wobble.animateTo(3.0f, tween(90, easing = FastOutSlowInEasing))
-                            wobble.animateTo(-2.2f, tween(110, easing = FastOutSlowInEasing))
-                            wobble.animateTo(1.0f, tween(90, easing = FastOutSlowInEasing))
-                            wobble.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = 260f))
+                            tapTilt.snapTo(0f)
+                            tapTilt.animateTo(2.0f, tween(90, easing = FastOutSlowInEasing))
+                            tapTilt.animateTo(-1.2f, tween(110, easing = FastOutSlowInEasing))
+                            tapTilt.animateTo(0f, spring(dampingRatio = 0.60f, stiffness = 220f))
                             flashHappy()
                         }
                     },
@@ -507,7 +570,7 @@ private fun StatusOverlay(
                 ConnectionState.Disconnected -> style.disconnected
             }
             val bitmap = skins.image(skin, key) ?: return
-            val alpha = if (status == ConnectionState.Connecting) 0.55f + 0.45f * pulse else 1f
+            val alpha = if (status == ConnectionState.Connecting) 0.62f + 0.28f * pulse else 1f
             Image(
                 bitmap = bitmap,
                 contentDescription = null,
@@ -523,7 +586,7 @@ private fun StatusOverlay(
                 ConnectionState.Disconnected -> Color(style.disconnected)
             }
             val alpha = if (status == ConnectionState.Connecting) {
-                0.35f + 0.65f * pulse
+                0.62f + 0.28f * pulse
             } else {
                 1f
             }
@@ -660,5 +723,123 @@ private fun BadgeText(
             maxLines = 1,
             textAlign = TextAlign.Center,
         )
+    }
+}
+
+private suspend fun personalityIdle(
+    motion: PetMotionProfile,
+    tilt: Animatable<Float, AnimationVector1D>,
+    squash: Animatable<Float, AnimationVector1D>,
+    lift: Animatable<Float, AnimationVector1D>,
+    sway: Animatable<Float, AnimationVector1D>,
+) {
+    when (motion.style) {
+        PetMotionStyle.Bell -> coroutineScope {
+            launch {
+                sway.animateTo(motion.idleSwayDp, tween(260, easing = FastOutSlowInEasing))
+                sway.animateTo(0f, spring(dampingRatio = 0.70f, stiffness = 200f))
+            }
+            tilt.animateTo(motion.idleTiltDeg, tween(420, easing = FastOutSlowInEasing))
+            delay(90)
+            tilt.animateTo(-motion.idleTiltDeg * 0.55f, tween(360, easing = FastOutSlowInEasing))
+            tilt.animateTo(0f, spring(dampingRatio = 0.70f, stiffness = 180f))
+        }
+
+        PetMotionStyle.Squish -> coroutineScope {
+            launch {
+                lift.animateTo(-motion.idleLiftDp, tween(300, easing = FastOutSlowInEasing))
+                lift.animateTo(0f, spring(dampingRatio = 0.70f, stiffness = 200f))
+            }
+            squash.animateTo(motion.idleSquash, tween(620, easing = FastOutSlowInEasing))
+            delay(90)
+            squash.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 180f))
+        }
+
+        PetMotionStyle.Float -> coroutineScope {
+            launch {
+                sway.animateTo(motion.idleSwayDp, tween(1_100, easing = LinearOutSlowInEasing))
+                sway.animateTo(0f, tween(1_200, easing = FastOutSlowInEasing))
+            }
+            tilt.animateTo(motion.idleTiltDeg, tween(900, easing = LinearOutSlowInEasing))
+            delay(200)
+            tilt.animateTo(-motion.idleTiltDeg, tween(900, easing = LinearOutSlowInEasing))
+            tilt.animateTo(0f, tween(700, easing = FastOutSlowInEasing))
+        }
+
+        PetMotionStyle.Bounce -> coroutineScope {
+            launch {
+                tilt.animateTo(motion.idleTiltDeg, tween(360, easing = FastOutSlowInEasing))
+                tilt.animateTo(0f, spring(dampingRatio = 0.60f, stiffness = 220f))
+            }
+            launch {
+                squash.animateTo(motion.idleSquash, tween(220, easing = FastOutSlowInEasing))
+                squash.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 260f))
+            }
+            lift.animateTo(-motion.idleLiftDp, tween(220, easing = FastOutLinearInEasing))
+            lift.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 240f))
+        }
+    }
+}
+
+private suspend fun notificationReaction(
+    motion: PetMotionProfile,
+    tilt: Animatable<Float, AnimationVector1D>,
+    squash: Animatable<Float, AnimationVector1D>,
+    lift: Animatable<Float, AnimationVector1D>,
+    sway: Animatable<Float, AnimationVector1D>,
+) {
+    when (motion.style) {
+        PetMotionStyle.Bell -> coroutineScope {
+            launch {
+                lift.animateTo(-motion.reactionLiftDp, tween(150, easing = FastOutLinearInEasing))
+                lift.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 240f))
+            }
+            launch {
+                sway.animateTo(motion.reactionSwayDp, tween(100, easing = FastOutSlowInEasing))
+                sway.animateTo(0f, tween(220, easing = FastOutSlowInEasing))
+            }
+            tilt.animateTo(motion.reactionTiltDeg, tween(90, easing = FastOutLinearInEasing))
+            tilt.animateTo(-motion.reactionTiltDeg * 0.7f, tween(120, easing = FastOutSlowInEasing))
+            tilt.animateTo(motion.reactionTiltDeg * 0.33f, tween(100, easing = FastOutSlowInEasing))
+            tilt.animateTo(0f, spring(dampingRatio = 0.60f, stiffness = 200f))
+        }
+
+        PetMotionStyle.Squish -> coroutineScope {
+            launch {
+                lift.animateTo(-motion.reactionLiftDp, tween(140, easing = FastOutLinearInEasing))
+                lift.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 240f))
+            }
+            squash.animateTo(motion.reactionSquash, tween(110, easing = FastOutSlowInEasing))
+            delay(70)
+            squash.animateTo(-0.08f, spring(dampingRatio = 0.55f, stiffness = 220f))
+            squash.animateTo(0f, spring(dampingRatio = 0.70f, stiffness = 200f))
+        }
+
+        PetMotionStyle.Float -> coroutineScope {
+            launch {
+                lift.animateTo(-motion.reactionLiftDp, tween(300, easing = LinearOutSlowInEasing))
+                lift.animateTo(0f, tween(360, easing = FastOutSlowInEasing))
+            }
+            launch {
+                sway.animateTo(motion.reactionSwayDp, tween(300, easing = LinearOutSlowInEasing))
+                sway.animateTo(0f, tween(360, easing = FastOutSlowInEasing))
+            }
+            tilt.animateTo(motion.reactionTiltDeg, tween(300, easing = LinearOutSlowInEasing))
+            tilt.animateTo(0f, tween(360, easing = FastOutSlowInEasing))
+        }
+
+        PetMotionStyle.Bounce -> coroutineScope {
+            launch {
+                tilt.animateTo(motion.reactionTiltDeg, tween(110, easing = FastOutSlowInEasing))
+                tilt.animateTo(0f, spring(dampingRatio = 0.60f, stiffness = 220f))
+            }
+            squash.animateTo(motion.reactionSquash, tween(80, easing = FastOutSlowInEasing))
+            lift.animateTo(-motion.reactionLiftDp, tween(130, easing = FastOutLinearInEasing))
+            lift.animateTo(0f, spring(dampingRatio = 0.50f, stiffness = 260f))
+            lift.animateTo(-motion.reactionLiftDp * 0.23f, tween(80, easing = FastOutSlowInEasing))
+            lift.animateTo(0f, spring(dampingRatio = 0.70f, stiffness = 240f))
+            squash.animateTo(-0.06f, tween(80, easing = FastOutSlowInEasing))
+            squash.animateTo(0f, spring(dampingRatio = 0.70f, stiffness = 220f))
+        }
     }
 }

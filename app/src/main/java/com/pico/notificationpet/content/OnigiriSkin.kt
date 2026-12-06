@@ -9,23 +9,35 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.dp
-import kotlin.math.sqrt
 
 private val RiceHighlight = Color(0xFFFFFEFB)
 private val RiceLight = Color(0xFFFCF5E8)
 private val RiceShade = Color(0xFFF3E5CF)
 private val RiceRim = Color(0xFFE8D7BE)
-private val Nori = Color(0xFF303A32)
-private val NoriEdge = Color(0xFF46524A)
-private val Ink = Color(0xFF4A3B32)
-private val BlushColor = Color(0xFFEFA9AE)
+private val RiceOutline = Color(0xFFFFF6E7)
+private val RiceBottomShade = Color(0x3BE8D2B2)
+private val Nori = Color(0xFF595F47)
+private val NoriEdge = Color(0xFF6C7255)
+private val Ink = Color(0xFF3A2D26)
+private val BlushColor = Color(0xFFF29A8B)
+private val MouthColor = Color(0xFF8F3A47)
+private val TongueColor = Color(0xFFF0827E)
 
 /**
  * Static onigiri artwork used by the fourth skin. All motion is applied by the
  * shared skin animation wrapper; this composable only renders the character.
+ *
+ * The silhouette follows the user's chubby reference: a wide dome on top, soft
+ * outward cheeks, a broad bottom belly and a small olive nori mound instead of
+ * a full-height band. Our own warm stroke, rim light and bottom shade keep it
+ * in the same family as the other three skins. Coordinates are authored on a
+ * 240x240 design grid and scaled to the current canvas.
  *
  * @param blink 1 = eyes open, 0 = eyes closed.
  * @param look eye offset in dp.
@@ -42,181 +54,206 @@ fun OnigiriArtwork(
         val w = this.size.width
         val h = this.size.height
         val cx = w * 0.5f
-        val topY = h * 0.12f
-        val bottomY = h * 0.85f
-        val halfWidth = w * 0.38f
+        val design = 240f
+        fun x(value: Float): Float = w * value / design
+        fun y(value: Float): Float = h * value / design
 
-        val bodyH = bottomY - topY
-        val a = Offset(cx + w * 0.008f, topY)
-        val b = Offset(cx + halfWidth, bottomY - h * 0.010f)
-        val c = Offset(cx - halfWidth * 0.975f, bottomY)
-        val centroid = Offset((a.x + b.x + c.x) / 3f, (a.y + b.y + c.y) / 3f)
-        val corner = w * 0.220f
-
-        fun toward(point: Offset, target: Offset, distance: Float): Offset {
-            val dx = target.x - point.x
-            val dy = target.y - point.y
-            val length = sqrt(dx * dx + dy * dy).coerceAtLeast(0.001f)
-            return Offset(
-                point.x + dx * distance / length,
-                point.y + dy * distance / length,
-            )
-        }
-
-        fun bowedControl(point: Offset, target: Offset, bow: Float): Offset {
-            val midX = (point.x + target.x) / 2f
-            val midY = (point.y + target.y) / 2f
-            val dx = midX - centroid.x
-            val dy = midY - centroid.y
-            val length = sqrt(dx * dx + dy * dy).coerceAtLeast(0.001f)
-            return Offset(midX + dx * bow / length, midY + dy * bow / length)
-        }
-
-        val a1 = toward(a, b, corner)
-        val a2 = toward(a, c, corner)
-        val b1 = toward(b, a, corner)
-        val b2 = toward(b, c, corner)
-        val c1 = toward(c, b, corner)
-        val c2 = toward(c, a, corner)
-
-        // Rounded triangle with a faint hand-drawn bow on the two long sides.
-        val ricePath = Path().apply {
-            moveTo(a2.x, a2.y)
-            quadraticTo(a.x, a.y, a1.x, a1.y)
-            val rightBow = bowedControl(a1, b1, w * 0.038f)
-            quadraticTo(rightBow.x, rightBow.y, b1.x, b1.y)
-            quadraticTo(b.x, b.y, b2.x, b2.y)
-            val bottomBow = Offset(cx + w * 0.004f, bottomY + h * 0.012f)
-            quadraticTo(bottomBow.x, bottomBow.y, c1.x, c1.y)
-            quadraticTo(c.x, c.y, c2.x, c2.y)
-            val leftBow = bowedControl(c2, a2, w * 0.034f)
-            quadraticTo(leftBow.x, leftBow.y, a2.x, a2.y)
-            close()
-        }
-
-        // Soft contact shadow.
+        // Soft contact shadow (the layered skins get the shared one from SkinPet).
         drawOval(
             brush = Brush.radialGradient(
                 colors = listOf(Color(0x242A211A), Color(0x002A211A)),
-                center = Offset(cx, bottomY + h * 0.035f),
-                radius = halfWidth * 0.90f,
+                center = Offset(cx, y(212f)),
+                radius = w * 0.30f,
             ),
-            topLeft = Offset(cx - halfWidth * 0.94f, bottomY + h * 0.002f),
-            size = Size(halfWidth * 1.88f, h * 0.075f),
+            topLeft = Offset(cx - w * 0.32f, y(204f)),
+            size = Size(w * 0.64f, h * 0.060f),
         )
+
+        // Plump, rounded rice-ball silhouette: a wide dome, bulging cheeks
+        // and a broad curved bottom, matching the reference's chubby read.
+        val ricePath = Path().apply {
+            moveTo(x(120f), y(40f))
+            cubicTo(x(77f), y(40f), x(61f), y(56f), x(50f), y(79f))
+            cubicTo(x(36f), y(108f), x(24f), y(126f), x(24f), y(150f))
+            cubicTo(x(24f), y(174f), x(42f), y(194f), x(66f), y(202f))
+            cubicTo(x(90f), y(211f), x(150f), y(211f), x(174f), y(202f))
+            cubicTo(x(198f), y(194f), x(216f), y(174f), x(216f), y(150f))
+            cubicTo(x(216f), y(126f), x(204f), y(108f), x(190f), y(79f))
+            cubicTo(x(179f), y(56f), x(163f), y(40f), x(120f), y(40f))
+            close()
+        }
 
         // Rice body.
         drawPath(
             path = ricePath,
             brush = Brush.radialGradient(
                 colors = listOf(RiceHighlight, RiceLight, RiceShade),
-                center = Offset(cx - halfWidth * 0.24f, topY + (bottomY - topY) * 0.24f),
-                radius = halfWidth * 2.0f,
+                center = Offset(x(120f), y(66f)),
+                radius = w * 118f / design,
             ),
         )
         drawPath(
             path = ricePath,
-            color = Color.White.copy(alpha = 0.50f),
-            style = Stroke(width = 0.9.dp.toPx()),
+            color = RiceOutline,
+            style = Stroke(width = 0.8.dp.toPx(), join = StrokeJoin.Round),
         )
         drawPath(
             path = ricePath,
-            color = RiceRim.copy(alpha = 0.40f),
-            style = Stroke(width = 0.7.dp.toPx()),
+            color = RiceRim.copy(alpha = 0.35f),
+            style = Stroke(width = 0.4.dp.toPx(), join = StrokeJoin.Round),
         )
 
-        // A single soft highlight, no rice-grain texture.
+        // Soft bottom shade for volume.
         clipPath(ricePath) {
-            drawOval(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.30f), Color.Transparent),
-                    center = Offset(cx - halfWidth * 0.36f, topY + bodyH * 0.16f),
-                    radius = halfWidth * 0.54f,
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, RiceBottomShade),
+                    startY = y(118f),
+                    endY = y(220f),
                 ),
-                topLeft = Offset(cx - halfWidth * 0.62f, topY + bodyH * 0.055f),
-                size = Size(halfWidth * 0.80f, bodyH * 0.20f),
             )
         }
 
-        // Nori: lower-middle band, about 45% of the bottom edge, slightly uneven.
-        val noriTop = topY + bodyH * 0.72f
-        val noriHalf = halfWidth * 0.43f
-        val noriCorner = 2.dp.toPx()
+        // Soft elliptical sheen, kept well inside the contour. A contour-
+        // following stroke used to leave a white notch at the shoulder.
+        val highlightCenter = Offset(x(82f), y(82f))
+        val highlightRx = w * 34f / design
+        val highlightRy = h * 8.5f / design
+        clipPath(ricePath) {
+            rotate(degrees = -40f, pivot = highlightCenter) {
+                scale(
+                    scaleX = 1f,
+                    scaleY = highlightRy / highlightRx,
+                    pivot = highlightCenter,
+                ) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            0.0f to Color.White.copy(alpha = 0.68f),
+                            0.5f to Color.White.copy(alpha = 0.28f),
+                            1.0f to Color.Transparent,
+                            center = highlightCenter,
+                            radius = highlightRx,
+                        ),
+                        radius = highlightRx,
+                        center = highlightCenter,
+                    )
+                }
+            }
+        }
+
+        // Small olive nori mound at the bottom center, as in the reference.
         val noriPath = Path().apply {
-            moveTo(cx - noriHalf, noriTop + noriCorner * 1.4f)
-            quadraticTo(cx - noriHalf, noriTop, cx - noriHalf + noriCorner, noriTop)
-            lineTo(cx + noriHalf - noriCorner, noriTop - 0.5f)
-            quadraticTo(cx + noriHalf, noriTop, cx + noriHalf, noriTop + noriCorner * 1.4f)
-            lineTo(cx + noriHalf * 0.96f, bottomY + 2.dp.toPx())
-            lineTo(cx - noriHalf * 0.96f, bottomY + 2.dp.toPx())
+            moveTo(x(86f), y(208f))
+            cubicTo(x(87f), y(199f), x(98f), y(192f), x(110f), y(189f))
+            cubicTo(x(116f), y(187.6f), x(124f), y(187.6f), x(130f), y(189f))
+            cubicTo(x(142f), y(192f), x(153f), y(199f), x(154f), y(208f))
             close()
         }
         clipPath(ricePath) {
             drawPath(path = noriPath, color = Nori)
-            drawLine(
-                color = NoriEdge.copy(alpha = 0.50f),
-                start = Offset(cx - noriHalf * 0.86f, noriTop + 1.0f),
-                end = Offset(cx + noriHalf * 0.82f, noriTop + 0.2f),
-                strokeWidth = 0.8.dp.toPx(),
-                cap = StrokeCap.Round,
+            val noriTopEdge = Path().apply {
+                moveTo(x(90f), y(202f))
+                quadraticTo(x(102f), y(193f), x(120f), y(188.5f))
+                quadraticTo(x(138f), y(193f), x(150f), y(202f))
+            }
+            drawPath(
+                path = noriTopEdge,
+                color = NoriEdge.copy(alpha = 0.59f),
+                style = Stroke(width = 0.4.dp.toPx(), cap = StrokeCap.Round),
             )
+            listOf(108f, 132f).forEach { gx ->
+                drawLine(
+                    color = Color.Black.copy(alpha = 0.13f),
+                    start = Offset(x(gx), y(198f)),
+                    end = Offset(x(gx + 1f), y(204f)),
+                    strokeWidth = 0.4.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
         }
 
-        // Face, kept above the nori.
-        val eyeY = topY + bodyH * 0.34f
-        val eyeRadius = w * 0.025f
+        // Blush: same placement and warmth as the other three skins.
+        fun blush(cheekX: Float, cheekY: Float) {
+            val rx = w * 19f / design
+            val ry = h * 13f / design
+            val center = Offset(cheekX, cheekY)
+            scale(scaleX = 1f, scaleY = ry / rx, pivot = center) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(BlushColor.copy(alpha = 0.62f), Color.Transparent),
+                        center = center,
+                        radius = rx,
+                    ),
+                    radius = rx,
+                    center = center,
+                )
+            }
+        }
+        blush(x(78f), y(140f))
+        blush(x(162f), y(140f))
+
+        // Large, soft eyes with the same catchlight language as the other skins.
+        val eyeOpen = blink.coerceIn(0f, 1f)
+        val eyeRx = w * 12f / design
+        val eyeRy = h * 14.5f / design
         val lookOffset = Offset(
             look.x.dp.toPx(),
             look.y.dp.toPx() - headUp * 1.3.dp.toPx(),
         )
-        val eyeOpen = blink.coerceIn(0f, 1f)
-        listOf(-1f, 1f).forEach { side ->
-            val eyeCenter = Offset(
-                cx + side * halfWidth * 0.28f + lookOffset.x,
-                eyeY + lookOffset.y,
-            )
+        val eyeBaseY = y(120.5f)
+        listOf(x(85f), x(155f)).forEach { baseX ->
+            val eyeCenter = Offset(baseX + lookOffset.x, eyeBaseY + lookOffset.y)
             if (eyeOpen > 0.22f) {
                 drawOval(
                     color = Ink,
-                    topLeft = Offset(eyeCenter.x - eyeRadius, eyeCenter.y - eyeRadius * eyeOpen),
-                    size = Size(eyeRadius * 2f, eyeRadius * 2f * eyeOpen),
+                    topLeft = Offset(eyeCenter.x - eyeRx, eyeCenter.y - eyeRy * eyeOpen),
+                    size = Size(eyeRx * 2f, eyeRy * 2f * eyeOpen),
+                )
+                val highlightRadius = w * 3.3f / design
+                drawCircle(
+                    color = Color(0xFFFFFAF1),
+                    radius = highlightRadius,
+                    center = Offset(
+                        eyeCenter.x - eyeRx * 0.38f - highlightRadius,
+                        eyeCenter.y - eyeRy * eyeOpen * 0.38f - highlightRadius,
+                    ),
+                )
+                drawCircle(
+                    color = Color(0xFFFFFAF1).copy(alpha = 0.82f),
+                    radius = w * 1.5f / design,
+                    center = Offset(
+                        eyeCenter.x + eyeRx * 0.34f,
+                        eyeCenter.y + eyeRy * eyeOpen * 0.36f,
+                    ),
                 )
             } else {
                 drawLine(
                     color = Ink,
-                    start = Offset(eyeCenter.x - eyeRadius * 0.85f, eyeCenter.y),
-                    end = Offset(eyeCenter.x + eyeRadius * 0.85f, eyeCenter.y),
+                    start = Offset(eyeCenter.x - eyeRx * 0.85f, eyeCenter.y),
+                    end = Offset(eyeCenter.x + eyeRx * 0.85f, eyeCenter.y),
                     strokeWidth = 1.4.dp.toPx(),
                     cap = StrokeCap.Round,
                 )
             }
         }
 
-        // Barely there blush.
-        listOf(-1f, 1f).forEach { side ->
-            val cheek = Offset(cx + side * halfWidth * 0.49f, eyeY + bodyH * 0.10f)
+        // Small two-tone open smile from the reference: dark rose top,
+        // coral lower lip.
+        val mouthPath = Path().apply {
+            moveTo(x(105f), y(128f))
+            cubicTo(x(105f), y(127f), x(108f), y(127f), x(111f), y(127f))
+            cubicTo(x(123f), y(127f), x(132f), y(127f), x(135f), y(128f))
+            cubicTo(x(134f), y(139f), x(127f), y(144f), x(120f), y(144f))
+            cubicTo(x(113f), y(144f), x(106f), y(139f), x(105f), y(128f))
+            close()
+        }
+        drawPath(path = mouthPath, color = MouthColor)
+        clipPath(mouthPath) {
             drawOval(
-                brush = Brush.radialGradient(
-                    colors = listOf(BlushColor.copy(alpha = 0.13f), Color.Transparent),
-                    center = cheek,
-                    radius = halfWidth * 0.19f,
-                ),
-                topLeft = Offset(cheek.x - halfWidth * 0.15f, cheek.y - h * 0.014f),
-                size = Size(halfWidth * 0.30f, h * 0.030f),
+                color = TongueColor,
+                topLeft = Offset(x(105f), y(134f)),
+                size = Size(x(30f), y(17f)),
             )
         }
-
-        // Tiny mouth.
-        val mouthY = topY + bodyH * 0.49f
-        val mouthHalf = w * 0.038f
-        val mouthPath = Path().apply {
-            moveTo(cx - mouthHalf, mouthY)
-            quadraticTo(cx, mouthY + h * 0.035f, cx + mouthHalf, mouthY)
-        }
-        drawPath(
-            path = mouthPath,
-            color = Ink.copy(alpha = 0.80f),
-            style = Stroke(width = 1.2.dp.toPx(), cap = StrokeCap.Round),
-        )
     }
 }

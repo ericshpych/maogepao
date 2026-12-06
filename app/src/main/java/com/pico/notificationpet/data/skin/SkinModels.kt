@@ -53,22 +53,6 @@ sealed interface SkinBadgeStyle {
     ) : SkinBadgeStyle
 }
 
-data class SkinAnimation(
-    val breathScale: Float = 0.018f,
-    val breathPeriodMs: Int = 3200,
-    val blinkMinMs: Long = 3_000L,
-    val blinkMaxMs: Long = 6_000L,
-    val floatDp: Float = 1.4f,
-    val hopHeightDp: Float = 12f,
-    val hopDurationMs: Int = 520,
-    val notifyHopHeightDp: Float = 20f,
-    val notifyHopDurationMs: Int = 560,
-    val squash: Float = 0.10f,
-    val roamRadiusDp: Float = 10f,
-    val roamPauseMinMs: Long = 1_800L,
-    val roamPauseMaxMs: Long = 3_600L,
-)
-
 data class SkinPack(
     val id: String,
     val name: String,
@@ -81,7 +65,6 @@ data class SkinPack(
     val layerOrder: List<String>,
     val status: SkinStatusStyle,
     val badge: SkinBadgeStyle,
-    val animation: SkinAnimation,
 )
 
 object SkinManifestParser {
@@ -100,7 +83,8 @@ object SkinManifestParser {
                 }
             }
         }
-        val layerOrder = json.optJSONArray("layerOrder").toStringList()
+        val layerOrder = json.optJSONArray("layerOrder")?.toStringList()
+            .orEmpty()
             .ifEmpty { layers.keys.toList() }
         SkinPack(
             id = json.optString("id", folderId),
@@ -120,7 +104,6 @@ object SkinManifestParser {
             layerOrder = layerOrder,
             status = parseStatus(json.optJSONObject("status")),
             badge = parseBadge(json.optJSONObject("badge")),
-            animation = parseAnimation(json.optJSONObject("animation")),
         )
     }.getOrNull()
 
@@ -174,25 +157,6 @@ object SkinManifestParser {
                 border = parseColor(json.optString("border"), 0xFFFFFFFF),
             )
         }
-    }
-
-    private fun parseAnimation(json: JSONObject?): SkinAnimation {
-        if (json == null) return SkinAnimation()
-        return SkinAnimation(
-            breathScale = json.optDouble("breathScale", 0.018).toFloat(),
-            breathPeriodMs = json.optInt("breathPeriodMs", 3200),
-            blinkMinMs = json.optLong("blinkMinMs", 3_000L),
-            blinkMaxMs = json.optLong("blinkMaxMs", 6_000L),
-            floatDp = json.optDouble("floatDp", 1.4).toFloat(),
-            hopHeightDp = json.optDouble("hopHeightDp", 12.0).toFloat(),
-            hopDurationMs = json.optInt("hopDurationMs", 520),
-            notifyHopHeightDp = json.optDouble("notifyHopHeightDp", 20.0).toFloat(),
-            notifyHopDurationMs = json.optInt("notifyHopDurationMs", 560),
-            squash = json.optDouble("squash", 0.10).toFloat(),
-            roamRadiusDp = json.optDouble("roamRadiusDp", 10.0).toFloat(),
-            roamPauseMinMs = json.optLong("roamPauseMinMs", 1_800L),
-            roamPauseMaxMs = json.optLong("roamPauseMaxMs", 3_600L),
-        )
     }
 
     private fun parseAnchor(json: JSONObject?, fallbackX: Float, fallbackY: Float): SkinAnchor {

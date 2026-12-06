@@ -100,7 +100,6 @@ class SkinRepository(context: Context) {
                 0xFFFFFFFF.toInt(),
                 0xFFFFFFFF.toInt(),
             ),
-            animation = SkinAnimation(),
         )
     }
 }

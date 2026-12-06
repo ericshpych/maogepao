@@ -39,20 +39,5 @@
     "textSizeSp": 9.0,
     "wideTextSizeSp": 8.0,
     "textColor": "#FFFFFF"
-  },
-  "animation": {
-    "breathScale": 0.018,
-    "breathPeriodMs": 3200,
-    "blinkMinMs": 3000,
-    "blinkMaxMs": 6000,
-    "floatDp": 1.4,
-    "hopHeightDp": 12.0,
-    "hopDurationMs": 520,
-    "notifyHopHeightDp": 20.0,
-    "notifyHopDurationMs": 560,
-    "squash": 0.10,
-    "roamRadiusDp": 10.0,
-    "roamPauseMinMs": 1800,
-    "roamPauseMaxMs": 3600
   }
 }

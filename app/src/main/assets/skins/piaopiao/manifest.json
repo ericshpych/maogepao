@@ -35,20 +35,5 @@
     "background": "#FF5A5F",
     "textColor": "#FFFFFF",
     "border": "#FFFFFF"
-  },
-  "animation": {
-    "breathScale": 0.020,
-    "breathPeriodMs": 3300,
-    "blinkMinMs": 3200,
-    "blinkMaxMs": 6400,
-    "floatDp": 1.4,
-    "hopHeightDp": 11.0,
-    "hopDurationMs": 500,
-    "notifyHopHeightDp": 18.0,
-    "notifyHopDurationMs": 540,
-    "squash": 0.09,
-    "roamRadiusDp": 10.0,
-    "roamPauseMinMs": 1800,
-    "roamPauseMaxMs": 3600
   }
 }
