@@ -37,10 +37,10 @@
 
 ## 4. 预览
 
-- [动效 GIF](../screenshots/skins/motion-preview.gif)
-- [动效 MP4](../screenshots/skins/motion-preview.mp4)
-- [通知反应海报](../screenshots/skins/motion-preview-poster.png)
-- [关键帧对照](../screenshots/skins/motion-keyframes.png)
+- [动效 GIF](images/motion-preview.gif)
+- [动效 MP4](images/motion-preview.mp4)
+- [通知反应海报](images/motion-preview-poster.png)
+- [关键帧对照](images/motion-keyframes.png)
 
 预览为离屏渲染：四套同框、同一时间轴（0s 串流待机 → 3.2s 通知 → 5.6s 连接中 → 回稳），把 9–16s 的性格动作压缩到前段展示。真机录屏、触控手感和最终像素等设备开机后再确认。
 
@@ -48,4 +48,4 @@
 
 - 饭团最终形象只有一条代码路径：`OnigiriSkin.kt` + `assets/skins/onigiri/manifest.json`；没有旧 PNG/SVG 图层。
 - 旧版饭团预览截图已清理；保留 `onigiri-final-240.png` 作为定稿单张，`onigiri-gpt-ref.png` / `onigiri-highlight-issue.png` 作为用户提供的参考与问题记录。
-- 四套定稿静态对比见 [four-up-comparison.png](../screenshots/skins/four-up-comparison.png)。
+- 四套定稿静态对比见 [four-up-comparison.png](images/four-up-comparison.png)。
