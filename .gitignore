@@ -8,7 +8,21 @@ local.properties
 
 # Log/OS Files
 *.log
+logs/
 .DS_Store
+
+# Local verification data (never commit notification history/traces)
+backups/
+*.tsv
+.env
+
+# Personal developer notes
+docs/pico-developer-signup-personal.md
+
+# Local PICO emulator images/data
+.pico/
+*.avd/
+emulator/
 
 # Local debug artifacts: screenshots, screen captures, skin export zips
 screenshots/
