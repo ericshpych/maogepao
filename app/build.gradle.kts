@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.pico.notificationpet"
+    namespace = "com.ericshpy.maogepao"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.pico.notificationpet"
+        applicationId = "com.ericshpy.maogepao"
         minSdk = 35
         targetSdk = 35
         versionCode = 1
