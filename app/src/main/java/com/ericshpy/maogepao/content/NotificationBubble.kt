@@ -38,15 +38,19 @@ private val InkSoft = Color(0xFF6D6256)
 private val InkFaint = Color(0xFF988B7C)
 
 @Composable
-fun NotificationBubble(event: NotificationEvent, modifier: Modifier = Modifier) {
+fun NotificationBubble(
+    event: NotificationEvent,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BubbleTail()
+        if (!compact) BubbleTail()
         Column(
             modifier = Modifier
-                .width(296.dp)
+                .width(if (compact) 264.dp else 296.dp)
                 .shadow(
                     elevation = 12.dp,
                     shape = RoundedCornerShape(20.dp),
@@ -60,8 +64,11 @@ fun NotificationBubble(event: NotificationEvent, modifier: Modifier = Modifier) 
                     color = Color.White.copy(alpha = 0.7f),
                     shape = RoundedCornerShape(20.dp),
                 )
-                .padding(horizontal = 16.dp, vertical = 13.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(
+                    horizontal = if (compact) 12.dp else 16.dp,
+                    vertical = if (compact) 7.dp else 13.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -88,13 +95,13 @@ fun NotificationBubble(event: NotificationEvent, modifier: Modifier = Modifier) 
                     lineHeight = 21.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = InkStrong,
-                    maxLines = 2,
+                    maxLines = if (compact) 1 else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
 
             val subtitle = event.subtitle
-            if (!subtitle.isNullOrBlank() && subtitle != event.title) {
+            if (!compact && !subtitle.isNullOrBlank() && subtitle != event.title) {
                 Text(
                     text = subtitle,
                     fontSize = 12.sp,
@@ -111,7 +118,7 @@ fun NotificationBubble(event: NotificationEvent, modifier: Modifier = Modifier) 
                     fontSize = 14.sp,
                     lineHeight = 19.sp,
                     color = InkSoft,
-                    maxLines = 3,
+                    maxLines = if (compact) 2 else 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

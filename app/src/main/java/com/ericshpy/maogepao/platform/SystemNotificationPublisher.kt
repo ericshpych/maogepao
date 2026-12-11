@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -14,11 +15,10 @@ import com.ericshpy.maogepao.R
 import com.ericshpy.maogepao.data.NotificationEvent
 
 /**
- * Posts standard Android notifications while the app is not visible.
+ * Posts standard Android notifications when the pet cannot show a readable bubble.
  *
  * Merge policy: one notification per source, updated in place with a count;
- * at most three distinct source notifications. All notifications are cleared
- * as soon as the app comes to the foreground.
+ * existing source notifications are updated without adding extra entries.
  */
 class SystemNotificationPublisher(context: Context) {
 
@@ -40,7 +40,10 @@ class SystemNotificationPublisher(context: Context) {
     }
 
     fun post(event: NotificationEvent) {
-        if (!canPost()) return
+        if (!canPost()) {
+            Log.d(TAG, "system preview skipped: notifications disabled or not permitted")
+            return
+        }
 
         val baseKey = event.source.ifBlank { SOURCE_OTHER }
         val key: String
@@ -78,9 +81,8 @@ class SystemNotificationPublisher(context: Context) {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setGroup(GROUP_KEY)
             .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setWhen(event.timeMillis.takeIf { it > 0 } ?: System.currentTimeMillis())
             .setShowWhen(true)
             .setContentIntent(activityPendingIntent(openHistory = false, requestCode = 100))
@@ -92,11 +94,23 @@ class SystemNotificationPublisher(context: Context) {
             .build()
 
         runCatching { manager.notify(key, key.hashCode(), notification) }
+            .onSuccess { Log.d(TAG, "system preview posted") }
+            .onFailure { Log.w(TAG, "system preview could not be posted", it) }
     }
 
-    fun clearAll() {
-        manager.cancelAll()
-        synchronized(lock) { counts.clear() }
+    /** Clear message previews only, even if Android retained them across process restarts. */
+    fun clearMessageNotifications() {
+        synchronized(lock) {
+            runCatching {
+                appContext.getSystemService(NotificationManager::class.java)
+                    ?.activeNotifications
+                    ?.filter { it.notification.channelId == CHANNEL_ID }
+                    ?.forEach { manager.cancel(it.tag, it.id) }
+            }.onFailure { Log.w(TAG, "could not clear acknowledged system previews", it) }
+            // Also cover our latest posts if the active snapshot has not caught up yet.
+            counts.keys.forEach { key -> manager.cancel(key, key.hashCode()) }
+            counts.clear()
+        }
     }
 
     private fun activityPendingIntent(openHistory: Boolean, requestCode: Int): PendingIntent {
@@ -136,7 +150,7 @@ class SystemNotificationPublisher(context: Context) {
         const val EXTRA_OPEN_HISTORY = "open_history"
 
         private const val CHANNEL_ID = "pet_messages_high_v2"
-        private const val GROUP_KEY = "notification_pet"
+        private const val TAG = "NotificationPet"
         private const val SOURCE_OTHER = "other"
         private const val MAX_SOURCES = 3
     }

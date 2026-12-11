@@ -1,6 +1,7 @@
 package com.ericshpy.maogepao.data
 
 import android.content.Context
+import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,9 +23,13 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.MalformedURLException
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.URLEncoder
+import java.net.UnknownHostException
 
 enum class ConnectionState {
     Connecting,
@@ -39,7 +44,10 @@ enum class ConnectionState {
  * from the pet's long-press settings panel. The loop reconnects every three
  * seconds after any failure.
  */
-class NotificationRepository(context: Context) {
+class NotificationRepository(
+    context: Context,
+    private val onAllRead: () -> Unit = {},
+) {
 
     private val appContext = context.applicationContext
     private val prefs = appContext
@@ -66,6 +74,9 @@ class NotificationRepository(context: Context) {
 
     private val _connectionState = MutableStateFlow(ConnectionState.Connecting)
     val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
+
+    private val _lastError = MutableStateFlow<String?>(null)
+    val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
     private val _events = MutableSharedFlow<NotificationEvent>(
         extraBufferCapacity = 16,
@@ -96,6 +107,14 @@ class NotificationRepository(context: Context) {
     private var realEventReceived = false
 
     init {
+        // Repair endpoints saved by older builds that allowed a whole pasted
+        // connection block to be stored as the host.
+        val normalizedHost = host.lineSequence().firstOrNull()?.trim().orEmpty()
+            .ifBlank { DEFAULT_HOST }
+        if (normalizedHost != host) {
+            host = normalizedHost
+            prefs.edit().putString(KEY_HOST, normalizedHost).apply()
+        }
         refreshUnreadCount()
     }
 
@@ -186,7 +205,8 @@ class NotificationRepository(context: Context) {
     }
 
     fun updateEndpoint(newHost: String, newPort: Int, newToken: String = token) {
-        val cleanHost = newHost.trim().ifBlank { DEFAULT_HOST }
+        val cleanHost = newHost.trim().lineSequence().firstOrNull()?.trim().orEmpty()
+            .ifBlank { DEFAULT_HOST }
         val cleanPort = newPort.coerceIn(1, 65535)
         val cleanToken = newToken.trim()
         prefs.edit()
@@ -197,6 +217,7 @@ class NotificationRepository(context: Context) {
         host = cleanHost
         port = cleanPort
         token = cleanToken
+        _lastError.value = null
         restart()
     }
 
@@ -216,6 +237,8 @@ class NotificationRepository(context: Context) {
     fun markAllRead() {
         prefs.edit().putLong(KEY_LAST_READ_AT, System.currentTimeMillis()).apply()
         _unreadCount.value = 0
+        // Opening the pet alone is not an acknowledgement; actual history/read actions are.
+        onAllRead()
     }
 
     /** Latest history entry newer than the last-read cursor, for the unread catch-up bubble. */
@@ -258,8 +281,14 @@ class NotificationRepository(context: Context) {
                 connectAndRead()
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                // Connection refused, timeout, malformed response: retry below.
+            } catch (e: Exception) {
+                // Do not let a malformed endpoint fail silently: keep the
+                // reason for the connect guide and log a redacted line.
+                _lastError.value = describeFailure(e)
+                Log.w(
+                    TAG,
+                    "SSE ${host}:${port} failed: ${e.javaClass.simpleName}: ${redact(e.message)}",
+                )
             }
             if (!currentCoroutineContext().isActive) break
             _connectionState.value = ConnectionState.Disconnected
@@ -286,6 +315,7 @@ class NotificationRepository(context: Context) {
             if (conn.responseCode != HttpURLConnection.HTTP_OK) {
                 throw IllegalStateException("Unexpected HTTP ${conn.responseCode}")
             }
+            _lastError.value = null
             _connectionState.value = ConnectionState.Connected
             conn.inputStream.bufferedReader().use { reader ->
                 val data = StringBuilder()
@@ -402,9 +432,32 @@ class NotificationRepository(context: Context) {
         return array.toString()
     }
 
+    private fun describeFailure(e: Exception): String = when (e) {
+        is MalformedURLException -> "IP/主机格式无效，请检查是否含换行、空格或中文"
+        is UnknownHostException -> "找不到主机 $host"
+        is ConnectException -> "无法连接 $host:$port，请确认服务已启动且端口正确"
+        is SocketTimeoutException -> "连接 $host:$port 超时，请检查 Wi-Fi"
+        is IllegalStateException -> {
+            val code = e.message?.substringAfter("HTTP ", "")?.trim().orEmpty()
+            if (code.isNotEmpty()) {
+                "服务返回 HTTP $code，请检查 Token"
+            } else {
+                "连接失败：${e.message ?: e.javaClass.simpleName}"
+            }
+        }
+        else -> "连接失败：${e.javaClass.simpleName}"
+    }
+
+    private fun redact(message: String?): String {
+        if (message.isNullOrBlank()) return ""
+        val safe = if (token.isBlank()) message else message.replace(token, "***")
+        return safe.take(180)
+    }
+
     companion object {
         const val DEFAULT_HOST = "127.0.0.1"
         const val DEFAULT_PORT = 8787
+        private const val TAG = "NotificationPet"
 
         private const val PREFS_NAME = "notification_pet"
         private const val KEY_HOST = "sse_host"

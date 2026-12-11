@@ -11,6 +11,8 @@ import com.ericshpy.maogepao.PET_WINDOW_ID
 import com.ericshpy.maogepao.data.NotificationRepository
 import com.ericshpy.maogepao.data.skin.SkinRepository
 import com.ericshpy.maogepao.mainApp
+import com.pico.spatial.core.container.SpaceState
+import com.pico.spatial.core.container.getSelfSpaceState
 import com.pico.spatial.ui.foundation.dsl.launch
 import com.pico.spatial.ui.platform.containers.openWindowContainer
 import kotlinx.coroutines.CoroutineScope
@@ -36,16 +38,25 @@ class SpatialApplication : Application() {
     lateinit var notificationSound: NotificationSoundPlayer
         private set
 
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    @Volatile
+    private var petVisibility = PetWindowVisibility.Hidden
+
+    internal fun updatePetVisibility(state: PetWindowVisibility) {
+        if (petVisibility == state) return
+        petVisibility = state
+        Log.d(TAG, "pet window: $state")
+    }
 
     private val isDebuggable: Boolean
         get() = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     override fun onCreate() {
         super.onCreate()
-        repository = NotificationRepository(this)
-        skins = SkinRepository(this)
         notifications = SystemNotificationPublisher(this)
+        repository = NotificationRepository(this, onAllRead = notifications::clearMessageNotifications)
+        skins = SkinRepository(this)
         notificationSound = NotificationSoundPlayer(this, repository)
 
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
@@ -53,7 +64,6 @@ class SpatialApplication : Application() {
                 val wasForeground = AppVisibility.isForeground
                 AppVisibility.onActivityStarted()
                 if (!wasForeground) {
-                    notifications.clearAll()
                     // Retry here in case the cold-start attempt was rejected
                     // while the process was still in a cached state.
                     startNotificationService()
@@ -75,11 +85,18 @@ class SpatialApplication : Application() {
 
         appScope.launch(start = CoroutineStart.UNDISPATCHED) {
             repository.events.collect { event ->
-                if (!AppVisibility.isForeground) {
+                val visibility = petVisibility
+                // On the headset the last window snapshot can still say "onstage"
+                // after another app owns Full Space. Check the public space state
+                // at delivery, before trusting that snapshot.
+                val space = runCatching { getSelfSpaceState() }.getOrDefault(SpaceState.UNKNOWN)
+                val needsSystemPreview = visibility.needsSystemPreview(
+                    isDemo = event.source == "demo",
+                    isFullSpace = space == SpaceState.FULL_SPACE,
+                )
+                Log.d(TAG, "text reminder: systemFallback=$needsSystemPreview space=$space $visibility")
+                if (needsSystemPreview) {
                     notifications.post(event)
-                    // Unvalidated platform behavior: keep the auto-open experiment out of
-                    // release builds until tomorrow's BAL test confirms the result.
-                    if (isDebuggable) attemptAutoOpen()
                 }
                 notificationSound.play()
             }

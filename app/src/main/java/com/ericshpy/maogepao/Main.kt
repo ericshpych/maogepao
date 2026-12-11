@@ -15,6 +15,7 @@ import com.pico.spatial.ui.foundation.dsl.WindowContainerSize
 import com.pico.spatial.ui.platform.resize.CaptionBarType
 import com.pico.spatial.ui.platform.resize.ContainerResizeRestriction
 import com.pico.spatial.ui.platform.resize.ContainerResizeType
+import com.pico.spatial.ui.platform.containers.SpatialNavigator
 
 fun mainApp(scope: SpatialAppScope) =
     with(scope) {
@@ -25,7 +26,12 @@ fun mainApp(scope: SpatialAppScope) =
         DefaultWindowContainer {
             val lockedSize = Modifier.windowConstraints(width = 320.dp, height = 180.dp)
             PicoTheme {
-                PetScreen(repository = repository, skins = skins, modifier = lockedSize)
+                PetScreen(
+                    repository = repository,
+                    skins = skins,
+                    onVisibilityChanged = application::updatePetVisibility,
+                    modifier = lockedSize,
+                )
             }
         }
 
@@ -53,3 +59,15 @@ fun mainApp(scope: SpatialAppScope) =
 
 const val PET_WINDOW_ID = "NotificationPetWindow"
 const val HISTORY_WINDOW_ID = "NotificationHistory"
+const val HISTORY_WINDOW_TAG = "history"
+
+/**
+ * History must be a singleton: focus/restore the existing container when it is
+ * already open (or minimized), and only create it when restore reports that no
+ * container with this id/tag exists.
+ */
+fun openHistoryWindow(navigator: SpatialNavigator) {
+    if (!navigator.restoreWindowContainer(HISTORY_WINDOW_ID, HISTORY_WINDOW_TAG)) {
+        navigator.openWindowContainer(HISTORY_WINDOW_ID, HISTORY_WINDOW_TAG)
+    }
+}

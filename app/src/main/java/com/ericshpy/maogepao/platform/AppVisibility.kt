@@ -1,6 +1,6 @@
 package com.ericshpy.maogepao.platform
 
-/** Tracks whether any app Activity is started (i.e. the app is visible somewhere). */
+/** Tracks Activity starts for service startup and debug checks, not pet visibility. */
 object AppVisibility {
     private var startedCount = 0
 
