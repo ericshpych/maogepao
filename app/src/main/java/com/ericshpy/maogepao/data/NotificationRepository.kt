@@ -60,8 +60,13 @@ class NotificationRepository(
     private val historyLock = Any()
     private val historyWriteMutex = Mutex()
 
-    @Volatile
-    private var connection: HttpURLConnection? = null
+    private class StreamSession(val host: String, val port: Int, val token: String) {
+        // One IO loop owns the cursor. It never crosses endpoint changes or app restarts.
+        var cursor: String? = null
+        var connection: HttpURLConnection? = null
+    }
+
+    private var streamSession: StreamSession? = null
 
     var host: String = prefs.getString(KEY_HOST, DEFAULT_HOST) ?: DEFAULT_HOST
         private set
@@ -120,9 +125,10 @@ class NotificationRepository(
 
     private val seenKeys = LinkedHashSet<String>()
 
+    @Synchronized
     fun start() {
         if (loopJob?.isActive == true) return
-        loopJob = scope.launch { runLoop() }
+        restart()
         startDemoWatcher()
     }
 
@@ -204,6 +210,7 @@ class NotificationRepository(
         )
     }
 
+    @Synchronized
     fun updateEndpoint(newHost: String, newPort: Int, newToken: String = token) {
         val cleanHost = newHost.trim().lineSequence().firstOrNull()?.trim().orEmpty()
             .ifBlank { DEFAULT_HOST }
@@ -266,78 +273,74 @@ class NotificationRepository(
         _unreadCount.value = _history.value.count { it.timeMillis > lastReadAt }.coerceAtMost(99)
     }
 
+    // Called under the repository monitor by start/updateEndpoint.
     private fun restart() {
+        val previousConnection = streamSession?.connection
         loopJob?.cancel()
-        connection?.disconnect()
-        connection = null
+        val session = StreamSession(host, port, token)
+        streamSession = session
         _connectionState.value = ConnectionState.Connecting
-        loopJob = scope.launch { runLoop() }
+        loopJob = scope.launch { runLoop(session) }
+        if (previousConnection != null) scope.launch { previousConnection.disconnect() }
     }
 
-    private suspend fun runLoop() {
+    private inline fun ifCurrent(session: StreamSession, action: () -> Unit) {
+        synchronized(this) {
+            if (streamSession === session) action()
+        }
+    }
+
+    private suspend fun runLoop(session: StreamSession) {
         while (currentCoroutineContext().isActive) {
-            _connectionState.value = ConnectionState.Connecting
+            ifCurrent(session) { _connectionState.value = ConnectionState.Connecting }
             try {
-                connectAndRead()
+                connectAndRead(session)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Do not let a malformed endpoint fail silently: keep the
-                // reason for the connect guide and log a redacted line.
-                _lastError.value = describeFailure(e)
-                Log.w(
-                    TAG,
-                    "SSE ${host}:${port} failed: ${e.javaClass.simpleName}: ${redact(e.message)}",
-                )
+                ifCurrent(session) {
+                    _lastError.value = describeFailure(e)
+                    // Do not log exception messages that may include a URL with a token.
+                    Log.w(TAG, "SSE ${session.host}:${session.port} failed: ${e.javaClass.simpleName}")
+                }
             }
             if (!currentCoroutineContext().isActive) break
-            _connectionState.value = ConnectionState.Disconnected
+            ifCurrent(session) { _connectionState.value = ConnectionState.Disconnected }
             delay(RECONNECT_DELAY_MS)
         }
     }
 
-    private fun connectAndRead() {
-        val query = if (token.isNotBlank()) {
-            "?token=" + URLEncoder.encode(token, "UTF-8")
+    private fun connectAndRead(session: StreamSession) {
+        val query = if (session.token.isNotBlank()) {
+            "?token=" + URLEncoder.encode(session.token, "UTF-8")
         } else {
             ""
         }
-        val url = URL("http://$host:$port/events$query")
-        val conn = (url.openConnection() as HttpURLConnection).apply {
-            connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = 0
-            requestMethod = "GET"
-            setRequestProperty("Accept", "text/event-stream")
-            setRequestProperty("Cache-Control", "no-cache")
-        }
-        connection = conn
+        val url = URL("http://${session.host}:${session.port}/events$query")
+        val conn = openSseConnection(url, session.cursor)
         try {
+            synchronized(this) {
+                if (streamSession !== session) return
+                session.connection = conn
+            }
             if (conn.responseCode != HttpURLConnection.HTTP_OK) {
                 throw IllegalStateException("Unexpected HTTP ${conn.responseCode}")
             }
-            _lastError.value = null
-            _connectionState.value = ConnectionState.Connected
-            conn.inputStream.bufferedReader().use { reader ->
-                val data = StringBuilder()
-                while (true) {
-                    val line = reader.readLine() ?: break
-                    when {
-                        line.startsWith("data:") -> {
-                            if (data.isNotEmpty()) data.append('\n')
-                            data.append(line.removePrefix("data:").trim())
-                        }
-                        line.isBlank() -> {
-                            if (data.isNotEmpty()) {
-                                emitNotification(data.toString())
-                                data.clear()
-                            }
-                        }
-                        // ": ping" heartbeat and other SSE fields are ignored.
+            ifCurrent(session) {
+                _lastError.value = null
+                _connectionState.value = ConnectionState.Connected
+            }
+            conn.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                readSseFrames(reader) { id, payload ->
+                    ifCurrent(session) {
+                        if (payload != null) emitNotification(payload)
+                        // Advance only after a complete frame has been handled.
+                        if (id != null) session.cursor = id
                     }
                 }
             }
         } finally {
-            connection = null
+            synchronized(this) { session.connection = null }
             conn.disconnect()
         }
     }
@@ -448,12 +451,6 @@ class NotificationRepository(
         else -> "连接失败：${e.javaClass.simpleName}"
     }
 
-    private fun redact(message: String?): String {
-        if (message.isNullOrBlank()) return ""
-        val safe = if (token.isBlank()) message else message.replace(token, "***")
-        return safe.take(180)
-    }
-
     companion object {
         const val DEFAULT_HOST = "127.0.0.1"
         const val DEFAULT_PORT = 8787
@@ -470,7 +467,6 @@ class NotificationRepository(
         val BUBBLE_DURATION_OPTIONS = listOf(10, 20, 30)
         const val DEFAULT_BUBBLE_DURATION_SECONDS = 10
         private const val RECONNECT_DELAY_MS = 3_000L
-        private const val CONNECT_TIMEOUT_MS = 4_000
         private const val MAX_SEEN_KEYS = 256
         private const val MAX_HISTORY = 200
         private const val DEMO_START_DELAY_MS = 1_500L
