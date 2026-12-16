@@ -2,7 +2,7 @@
 
 一个跑在 PICO OS 6 上的空间宠物，把 macOS 通知中心的飞书 / 微信 / Trae 通知变成宠物气泡、提示音和本地历史。
 
-- PICO 端：Kotlin + Compose Spatial，包名 `com.ericshpy.maogepao`
+- PICO 端：Kotlin + Compose Spatial，应用 ID `io.github.ericshpych.maogepao`（Kotlin 命名空间仍为 `com.ericshpy.maogepao`）
 - Mac 端：“冒泡 Bridge”应用（由 `notification-bridge` 打包），只读 macOS 通知数据库并通过本地 SSE 推送，不经过云
 - 没有启动 bridge 时，应用会展示 3 条明确标注的本地演示消息，方便先看效果；演示不写入真实历史
 
@@ -39,7 +39,7 @@ python3 notification_bridge.py --host 0.0.0.0 --token 'my-local-token'
 ```bash
 ./gradlew assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.ericshpy.maogepao/.platform.LaunchActivity
+adb shell am start -n io.github.ericshpych.maogepao/com.ericshpy.maogepao.platform.LaunchActivity
 ```
 
 ### 3. 头显端填写

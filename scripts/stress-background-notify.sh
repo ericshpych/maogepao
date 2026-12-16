@@ -12,8 +12,8 @@
 
 set -uo pipefail
 
-PKG="com.ericshpy.maogepao"
-ACTIVITY="$PKG/.platform.LaunchActivity"
+PKG="${MAOPAO_APP_ID:-io.github.ericshpych.maogepao}"
+ACTIVITY="$PKG/com.ericshpy.maogepao.platform.LaunchActivity"
 PORT=8790
 # PICO_BRIDGE_TOKEN must match the bridge/app token. Never commit a real token.
 TOKEN="${PICO_BRIDGE_TOKEN:-}"

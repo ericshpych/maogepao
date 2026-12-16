@@ -9,7 +9,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.ericshpy.maogepao"
+        applicationId = "io.github.ericshpych.maogepao"
         minSdk = 35
         targetSdk = 35
         versionCode = 1
