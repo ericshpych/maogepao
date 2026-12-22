@@ -62,6 +62,7 @@ import com.ericshpy.maogepao.data.EndpointParser
 import com.ericshpy.maogepao.data.NotificationEvent
 import com.ericshpy.maogepao.data.NotificationRepository
 import com.ericshpy.maogepao.data.PairingClipboard
+import com.ericshpy.maogepao.data.PetDockMode
 import com.ericshpy.maogepao.data.skin.SkinRepository
 import com.ericshpy.maogepao.platform.AppNavigation
 import com.ericshpy.maogepao.platform.PetWindowVisibility
@@ -93,6 +94,7 @@ fun PetScreen(
     val unreadCount by repository.unreadCount.collectAsState()
     val bubbleDurationSeconds by repository.bubbleDurationSeconds.collectAsState()
     val patrolEnabled by repository.patrolEnabled.collectAsState()
+    val dockMode by repository.dockMode.collectAsState()
     val selectedSkinId by skins.selectedId.collectAsState()
     val selectedSkin = skins.skins.firstOrNull { it.id == selectedSkinId } ?: skins.skins.first()
     val navigator = LocalSpatialNavigator.current
@@ -149,7 +151,7 @@ fun PetScreen(
     val canShowBubble = isSighted && !panelOpen
     val gaitPhase = remember { Animatable(0f) }
     var gaitPath by remember { mutableStateOf<PetGait.Path?>(null) }
-    var plantedX by remember { mutableFloatStateOf(0f) }
+    var plantedX by remember { mutableFloatStateOf(dockMode.homeDp) }
 
     fun gaitFrame(): PetGait.Frame = gaitPath?.frame(gaitPhase.value) ?: PetGait.Frame(plantedX)
 
@@ -164,7 +166,8 @@ fun PetScreen(
         val step = PetGait.Path(current, destination, urgent, PetGait.profileFor(selectedSkin.id))
         gaitPath = step
         try {
-            gaitPhase.animateTo(1f, tween(duration, easing = LinearEasing))
+            val travelMs = if (urgent) duration else dockMode.travelDuration(duration, step.hops)
+            gaitPhase.animateTo(1f, tween(travelMs, easing = LinearEasing))
         } finally {
             // A touch or delivery cancels the leg from its current x, not
             // the intended destination. Never jump to the far endpoint.
@@ -198,14 +201,19 @@ fun PetScreen(
     LaunchedEffect(canInteract) {
         if (!canInteract) petGreet = false
     }
-    LaunchedEffect(allowPatrol, petGreet, selectedSkin.id) {
+    LaunchedEffect(allowPatrol, petGreet, selectedSkin.id, dockMode) {
         ambientPose = PetCompanionship.Pose.Neutral
         if (!allowPatrol) {
-            hopTo(0f, PetPatrol.RETURN_MS, urgent = true)
+            hopTo(dockMode.homeDp, PetPatrol.RETURN_MS, urgent = true)
             return@LaunchedEffect
         }
         // A greeting pauses at the point of contact instead of running away.
         if (petGreet) return@LaunchedEffect
+        // Switching modes never recreates or moves the OS window.
+        // Recenter only the art if it is outside the newly selected patrol band.
+        if (kotlin.math.abs(gaitFrame().xDp - dockMode.homeDp) > dockMode.radiusDp) {
+            hopTo(dockMode.homeDp, 520)
+        }
         var previous = PetCompanionship.Pose.Neutral
         delay(1_250L)
         while (true) {
@@ -213,7 +221,7 @@ fun PetScreen(
             if (beat.leg != null) {
                 delay(1_200L)
                 ambientPose = beat.pose
-                hopTo(beat.leg.destinationDp, beat.leg.travelMs)
+                hopTo(dockMode.patrolDestination(beat.leg.destinationDp), beat.leg.travelMs)
                 direction = -direction
                 ambientPose = PetCompanionship.Pose.Neutral
             } else {
@@ -480,11 +488,17 @@ private fun SettingsPanel(repository: NotificationRepository, onDismiss: () -> U
     var token by remember { mutableStateOf(repository.token) }
     var inputError by remember { mutableStateOf<String?>(null) }
     var showMacDownload by remember { mutableStateOf(false) }
+    var showCompanionSpace by remember { mutableStateOf(false) }
     val patrolEnabled by repository.patrolEnabled.collectAsState()
     val context = LocalContext.current
 
     if (showMacDownload) {
         MacDownloadPanel(onBack = { showMacDownload = false })
+        return
+    }
+
+    if (showCompanionSpace) {
+        CompanionSpacePanel(repository, onBack = { showCompanionSpace = false })
         return
     }
 
@@ -570,6 +584,8 @@ private fun SettingsPanel(repository: NotificationRepository, onDismiss: () -> U
                         color = InkFaint,
                     )
                 }
+                Spacer(Modifier.height(4.dp))
+                MiniButton(text = "空间陪伴 · 停靠 / 自由", primary = false) { showCompanionSpace = true }
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     LabeledField(
@@ -630,6 +646,37 @@ private fun SettingsPanel(repository: NotificationRepository, onDismiss: () -> U
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CompanionSpacePanel(repository: NotificationRepository, onBack: () -> Unit) {
+    val mode by repository.dockMode.collectAsState()
+    Column(
+        modifier = Modifier.fillMaxSize().background(Color(0xF2FFF9F0))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Text("空间陪伴 · 手动停靠", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = InkStrong)
+        Spacer(Modifier.height(6.dp))
+        Text("先用系统拖动条把冒泡放到串流窗口旁，再选择靠左、靠右或自由。", fontSize = 11.sp, color = InkSoft)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MiniButton("靠左", primary = mode == PetDockMode.Left) { repository.setDockMode(PetDockMode.Left) }
+            MiniButton("自由", primary = mode == PetDockMode.Free) { repository.setDockMode(PetDockMode.Free) }
+            MiniButton("靠右", primary = mode == PetDockMode.Right) { repository.setDockMode(PetDockMode.Right) }
+        }
+        Spacer(Modifier.height(7.dp))
+        Text(
+            when (mode) {
+                PetDockMode.Free -> "自由：在原活动区域溜达。"
+                PetDockMode.Left -> "靠左：在冒泡窗口左侧小范围活动，来信回到停靠点。"
+                PetDockMode.Right -> "靠右：在冒泡窗口右侧小范围活动，来信回到停靠点。"
+            },
+            fontSize = 10.sp, color = InkSoft,
+        )
+        Text("选择即生效；暂不自动跟随外部窗口。", fontSize = 9.sp, color = InkFaint)
+        Spacer(Modifier.weight(1f))
+        MiniButton("返回设置", primary = true, onClick = onBack)
     }
 }
 

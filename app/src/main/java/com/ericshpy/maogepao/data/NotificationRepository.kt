@@ -111,6 +111,15 @@ class NotificationRepository(
         prefs.edit().putBoolean("pet_patrol_enabled", enabled).apply()
     }
 
+    // The mode is a local preference, never a claimed external window anchor.
+    private val _dockMode = MutableStateFlow(PetDockMode.fromStored(prefs.getString("pet_dock_mode", null)))
+    val dockMode: StateFlow<PetDockMode> = _dockMode.asStateFlow()
+
+    fun setDockMode(mode: PetDockMode) {
+        _dockMode.value = mode
+        prefs.edit().putString("pet_dock_mode", mode.name).apply()
+    }
+
     private val _demoMode = MutableStateFlow(false)
     val demoMode: StateFlow<Boolean> = _demoMode.asStateFlow()
 

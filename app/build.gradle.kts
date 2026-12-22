@@ -20,11 +20,16 @@ android {
         ndk { abiFilters.add("arm64-v8a") }
     }
 
+    val spaceQaBuild = providers.gradleProperty("maopaoSpaceQa").orNull == "true"
     val companionQaBuild = providers.gradleProperty("maopaoCompanionQa").orNull == "true"
     val qaBuild = providers.gradleProperty("maopaoQa").orNull == "true"
     buildTypes {
         debug {
-            if (companionQaBuild) {
+            if (spaceQaBuild) {
+                applicationIdSuffix = ".spaceqa"
+                versionNameSuffix = "-space-qa"
+                manifestPlaceholders["appLabel"] = "冒泡 空间实验"
+            } else if (companionQaBuild) {
                 applicationIdSuffix = ".companionqa"
                 versionNameSuffix = "-companion-qa"
                 manifestPlaceholders["appLabel"] = "冒泡 陪伴测试"
