@@ -772,6 +772,11 @@ private fun EyeLayers(
     val open = skins.image(skin, "eyesOpen")
     val closed = skins.image(skin, "eyesClosed")
     val happyBitmap = skins.image(skin, "eyesHappy")
+    val piaopiaoEyes = if (skin.id == "piaopiao" && open != null && closed != null) {
+        PiaopiaoEyes.frame(blink, happy)
+    } else {
+        null
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -780,6 +785,20 @@ private fun EyeLayers(
                 translationY = (look.y + follow.y - headUp * 0.55f).dp.toPx()
             },
     ) {
+        if (piaopiaoEyes != null) {
+            val bitmap = if (piaopiaoEyes.closed) checkNotNull(closed) else checkNotNull(open)
+            Image(
+                bitmap = bitmap,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    // The midpoint of the two eyes on Piaopiao's 240px artwork.
+                    transformOrigin = TransformOrigin(0.5f, 0.47f)
+                    scaleY = piaopiaoEyes.scaleY
+                },
+                contentScale = ContentScale.Fit,
+            )
+            return@Box
+        }
         if (closed != null) {
             Image(
                 bitmap = closed,
