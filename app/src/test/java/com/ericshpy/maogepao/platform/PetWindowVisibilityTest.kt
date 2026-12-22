@@ -1,5 +1,6 @@
 package com.ericshpy.maogepao.platform
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,10 +12,10 @@ class PetWindowVisibilityTest {
         assertFalse(state.needsSystemPreview(isDemo = false))
     }
 
-    @Test fun occludedPetFallsBackEvenWhenPartOfItIsInView() {
+    @Test fun sightedNonOnstagePetKeepsItsBubbleRoute() {
         val state = PetWindowVisibility(sighted = true, onstage = false)
-        assertFalse(state.canShowBubble)
-        assertTrue(state.needsSystemPreview(isDemo = false))
+        assertTrue(state.canShowBubble)
+        assertFalse(state.needsSystemPreview(isDemo = false))
     }
 
     @Test fun hiddenOrUnmountedPetFallsBackWithoutRelyingOnActivity() {
@@ -30,8 +31,8 @@ class PetWindowVisibilityTest {
         assertFalse(unfocused.needsSystemPreview(isDemo = false))
     }
 
-    @Test fun focusDoesNotMakeAnObscuredPetEligibleForBubble() {
-        val obscured = PetWindowVisibility(sighted = true, onstage = false, focused = true)
+    @Test fun focusDoesNotMakeAnUnsightedPetEligibleForBubble() {
+        val obscured = PetWindowVisibility(sighted = false, onstage = false, focused = true)
         assertFalse(obscured.canShowBubble)
         assertTrue(obscured.needsSystemPreview(isDemo = false))
     }
@@ -47,5 +48,14 @@ class PetWindowVisibilityTest {
 
     @Test fun demoNeverLeaksIntoSystemNotifications() {
         assertFalse(PetWindowVisibility.Hidden.needsSystemPreview(isDemo = true))
+    }
+    @Test fun aDeliveryChoosesExactlyOneVisualRoute() {
+        val visible = PetWindowVisibility(sighted = true, onstage = true)
+        assertEquals(PreviewRoute.Bubble, visible.previewRoute(false, false))
+        assertEquals(PreviewRoute.System, visible.previewRoute(false, true))
+        assertEquals(PreviewRoute.System, visible.copy(previewAvailable = false).previewRoute(false, false))
+        assertEquals(PreviewRoute.Bubble, visible.copy(onstage = false).previewRoute(false, false))
+        assertEquals(PreviewRoute.None, visible.previewRoute(true, true))
+        assertEquals(PreviewRoute.Bubble, visible.previewRoute(true, false))
     }
 }

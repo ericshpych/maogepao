@@ -3,12 +3,14 @@ package com.ericshpy.maogepao.content
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,6 +24,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +46,7 @@ fun NotificationBubble(
     event: NotificationEvent,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    onDismiss: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier,
@@ -70,7 +75,7 @@ fun NotificationBubble(
                 ),
             verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
                         .size(7.dp)
@@ -80,12 +85,24 @@ fun NotificationBubble(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = event.appName,
+                    modifier = Modifier.weight(1f),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = InkFaint,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (onDismiss != null) {
+                    Box(
+                        Modifier.size(32.dp, 24.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .semantics { contentDescription = "关闭当前通知" }
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("×", fontSize = 17.sp, color = InkSoft)
+                    }
+                }
             }
 
             if (event.title.isNotBlank()) {

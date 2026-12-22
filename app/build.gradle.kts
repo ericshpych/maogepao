@@ -12,14 +12,28 @@ android {
         applicationId = "io.github.ericshpych.maogepao"
         minSdk = 35
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
+        manifestPlaceholders["appLabel"] = "冒泡"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters.add("arm64-v8a") }
     }
 
+    val companionQaBuild = providers.gradleProperty("maopaoCompanionQa").orNull == "true"
+    val qaBuild = providers.gradleProperty("maopaoQa").orNull == "true"
     buildTypes {
+        debug {
+            if (companionQaBuild) {
+                applicationIdSuffix = ".companionqa"
+                versionNameSuffix = "-companion-qa"
+                manifestPlaceholders["appLabel"] = "冒泡 陪伴测试"
+            } else if (qaBuild) {
+                applicationIdSuffix = ".qa"
+                versionNameSuffix = "-qa"
+                manifestPlaceholders["appLabel"] = "冒泡 2.0 测试"
+            }
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

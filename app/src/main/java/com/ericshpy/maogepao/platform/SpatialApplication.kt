@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.ericshpy.maogepao.PET_WINDOW_ID
+import com.ericshpy.maogepao.data.NotificationEvent
 import com.ericshpy.maogepao.data.NotificationRepository
 import com.ericshpy.maogepao.data.skin.SkinRepository
 import com.ericshpy.maogepao.mainApp
@@ -20,6 +21,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 
 private const val TAG = "NotificationPet"
@@ -39,6 +43,12 @@ class SpatialApplication : Application() {
         private set
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private val _inPlacePreviews = MutableSharedFlow<NotificationEvent>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    internal val inPlacePreviews = _inPlacePreviews.asSharedFlow()
 
     @Volatile
     private var petVisibility = PetWindowVisibility.Hidden
@@ -90,13 +100,17 @@ class SpatialApplication : Application() {
                 // after another app owns Full Space. Check the public space state
                 // at delivery, before trusting that snapshot.
                 val space = runCatching { getSelfSpaceState() }.getOrDefault(SpaceState.UNKNOWN)
-                val needsSystemPreview = visibility.needsSystemPreview(
+                val route = visibility.previewRoute(
                     isDemo = event.source == "demo",
                     isFullSpace = space == SpaceState.FULL_SPACE,
                 )
-                Log.d(TAG, "text reminder: systemFallback=$needsSystemPreview space=$space $visibility")
-                if (needsSystemPreview) {
-                    notifications.post(event)
+                Log.d(TAG, "text reminder: route=$route space=$space $visibility")
+                // Select exactly one visual route per delivery. A later focus/space change
+                // must not replay a system preview as a pet bubble.
+                when (route) {
+                    PreviewRoute.Bubble -> _inPlacePreviews.tryEmit(event)
+                    PreviewRoute.System -> notifications.post(event)
+                    PreviewRoute.None -> Unit
                 }
                 notificationSound.play()
             }

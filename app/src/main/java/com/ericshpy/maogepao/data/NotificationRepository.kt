@@ -103,6 +103,14 @@ class NotificationRepository(
     )
     val bubbleDurationSeconds: StateFlow<Int> = _bubbleDurationSeconds.asStateFlow()
 
+    private val _patrolEnabled = MutableStateFlow(prefs.getBoolean("pet_patrol_enabled", true))
+    val patrolEnabled: StateFlow<Boolean> = _patrolEnabled.asStateFlow()
+
+    fun setPatrolEnabled(enabled: Boolean) {
+        _patrolEnabled.value = enabled
+        prefs.edit().putBoolean("pet_patrol_enabled", enabled).apply()
+    }
+
     private val _demoMode = MutableStateFlow(false)
     val demoMode: StateFlow<Boolean> = _demoMode.asStateFlow()
 

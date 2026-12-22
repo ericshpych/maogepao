@@ -54,3 +54,7 @@
 - 饭团最终形象只有一条代码路径：`OnigiriSkin.kt` + `assets/skins/onigiri/manifest.json`；没有旧 PNG/SVG 图层。
 - 旧版饭团预览截图已清理；保留 `onigiri-final-240.png` 作为定稿单张，`onigiri-gpt-ref.png` / `onigiri-highlight-issue.png` 作为用户提供的参考与问题记录。
 - 四套定稿静态对比见 [four-up-comparison.png](images/four-up-comparison.png)。
+
+### 四套皮肤巡游验收
+
+在同一个窗位上分别切换七七（均衡小跳）、绵绵（小步、落地软压）、饭团（起跳快、弧线更高）、飘飘（低弧、每跳落地）。逐个观察停步与落地不横滑、宠物不越过窗口范围、切换皮肤不会突然跳到远端。巡游中触发一条真实通知，四套皮肤都应按同一紧急回位节奏结束在停靠点；不移动空间窗口、不抢占串流焦点。

@@ -8,6 +8,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -29,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +44,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -96,19 +100,48 @@ private fun breathSpec(offsetMs: Int): InfiniteRepeatableSpec<Float> {
  * tap reactions use separate channels so they never cancel the idle loop.
  */
 @Composable
-fun SkinPet(
+internal fun SkinPet(
     skin: SkinPack,
     skins: SkinRepository,
     status: ConnectionState,
     unreadCount: Int,
     pulse: Int,
     idle: Boolean,
+    presencePose: PetCompanionship.Pose,
+    canInteract: Boolean,
     onTap: () -> Unit,
     onDoubleTap: () -> Unit,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
+    val interactionAllowed by rememberUpdatedState(canInteract)
+    val latestTap by rememberUpdatedState(onTap)
+    val latestDoubleTap by rememberUpdatedState(onDoubleTap)
+    val latestLongPress by rememberUpdatedState(onLongPress)
+    val settle by animateFloatAsState(
+        if (presencePose == PetCompanionship.Pose.Rest) 1f else 0f,
+        tween(540, easing = PetEasing.Glide), label = "pet_rest",
+    )
+    val stretch by animateFloatAsState(
+        if (presencePose == PetCompanionship.Pose.Stretch) 1f else 0f,
+        tween(400, easing = PetEasing.Glide), label = "pet_stretch",
+    )
+    val notice by animateFloatAsState(
+        if (presencePose == PetCompanionship.Pose.Notice) 1f else 0f,
+        tween(260, easing = PetEasing.Arrive), label = "pet_curious",
+    )
+    val greet by animateFloatAsState(
+        if (presencePose == PetCompanionship.Pose.Greet) 1f else 0f,
+        tween(if (presencePose == PetCompanionship.Pose.Greet) 220 else 380, easing = PetEasing.Glide),
+        label = "pet_greet",
+    )
+    // A notification cuts through a doze or greeting immediately, even while
+    // the ambient animation is easing. Preserve the original notification beat.
+    val restMix = if (canInteract) settle else 0f
+    val stretchMix = if (canInteract) stretch else 0f
+    val noticeMix = if (canInteract) notice else 0f
+    val greetMix = if (canInteract) greet else 0f
     val motion = skin.motionProfile()
     val infinite = rememberInfiniteTransition(label = "skin_${skin.id}")
 
@@ -464,21 +497,23 @@ fun SkinPet(
         modifier = modifier
             .size(canvasWidth, canvasHeight)
             .graphicsLayer {
+                val companionTilt = 1.2f * noticeMix - 1.6f * greetMix + 0.6f * restMix
+                val companionSquash = -0.043f * stretchMix + 0.035f * restMix
                 val totalTilt = (
-                    idleTilt.value + reactTilt.value + tapTilt.value +
-                        statusTilt.value + unreadTilt.value + microTilt + floatTilt
+                    idleTilt.value + reactTilt.value + (if (canInteract) tapTilt.value else 0f) +
+                        statusTilt.value + unreadTilt.value + microTilt + floatTilt + companionTilt
                     ).coerceIn(
                     -PetMotionTiming.MAX_ROTATION_DEG,
                     PetMotionTiming.MAX_ROTATION_DEG,
                 )
                 val totalSquash = (
-                    idleSquash.value + reactSquash.value + tapSquash.value
+                    idleSquash.value + reactSquash.value + (if (canInteract) tapSquash.value else 0f) + companionSquash
                     ).coerceIn(
                     -PetMotionTiming.MAX_SQUASH,
                     PetMotionTiming.MAX_SQUASH,
                 )
                 val totalLift = (
-                    idleLift.value + reactLift.value + tapLift.value +
+                    idleLift.value + reactLift.value + (if (canInteract) tapLift.value else 0f) +
                         statusLift.value + blinkDip.value
                     ).coerceIn(
                     -PetMotionTiming.MAX_LIFT_DP,
@@ -487,7 +522,9 @@ fun SkinPet(
                 val totalSway = (
                     idleSway.value + reactSway.value + statusSway.value + microSway
                     ).coerceIn(-2.2f, 2.2f)
-                val continuousFloat = if (motion.style == PetMotionStyle.Float) {
+                val continuousFloat = if (motion.style == PetMotionStyle.Float &&
+                    presencePose != PetCompanionship.Pose.Stroll
+                ) {
                     -(0.45f + (floatPhase + 1f) * 0.48f) * (motion.idleLiftDp / 1.4f)
                 } else {
                     0f
@@ -510,15 +547,22 @@ fun SkinPet(
             }
             .semantics {
                 contentDescription = "通知宠物"
+                // Accessibility users keep the old history action, with a
+                // separate explicit action to greet the pet.
                 onClick(label = "打开通知历史") {
-                    onDoubleTap()
+                    latestDoubleTap()
                     true
                 }
+                if (canInteract) customActions = listOf(CustomAccessibilityAction("和宠物打招呼") {
+                    latestTap()
+                    true
+                })
             }
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onTap = {
-                        onTap()
+                    onTap = tap@{
+                        if (!interactionAllowed) return@tap
+                        latestTap()
                         scope.launch {
                             coroutineScope {
                                 launch {
@@ -561,14 +605,14 @@ fun SkinPet(
                                     )
                                 }
                             }
-                            flashHappy()
+                            if (interactionAllowed) flashHappy()
                         }
                     },
                     onDoubleTap = {
-                        onDoubleTap()
-                        scope.launch { flashHappy() }
+                        latestDoubleTap()
+                        scope.launch { if (interactionAllowed) flashHappy() }
                     },
-                    onLongPress = { onLongPress() },
+                    onLongPress = { latestLongPress() },
                 )
             },
     ) {
@@ -587,10 +631,10 @@ fun SkinPet(
         SkinArtwork(
             skin = skin,
             skins = skins,
-            blink = blink.value,
-            look = look.value,
+            blink = minOf(blink.value, 1f - (1f - motion.blinkClose) * restMix),
+            look = look.value + Offset(1.1f * noticeMix, -0.4f * noticeMix - 0.8f * greetMix),
             follow = Offset(followX.value, followY.value),
-            happy = happy.value,
+            happy = maxOf(happy.value, greetMix),
             headUp = headUp.value,
             modifier = Modifier.fillMaxSize(),
         )

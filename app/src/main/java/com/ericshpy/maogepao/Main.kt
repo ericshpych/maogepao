@@ -29,6 +29,7 @@ fun mainApp(scope: SpatialAppScope) =
                 PetScreen(
                     repository = repository,
                     skins = skins,
+                    inPlacePreviews = application.inPlacePreviews,
                     onVisibilityChanged = application::updatePetVisibility,
                     modifier = lockedSize,
                 )
