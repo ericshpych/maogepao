@@ -295,12 +295,21 @@ fun PetScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 8.dp)
-                .offset {
-                    val frame = gaitFrame()
-                    IntOffset(frame.xDp.dp.roundToPx(), (-frame.liftDp).dp.roundToPx())
-                }
+                .then(
+                    if (selectedSkin.id == "piaopiao") Modifier else Modifier.offset {
+                        val frame = gaitFrame()
+                        IntOffset(frame.xDp.dp.roundToPx(), (-frame.liftDp).dp.roundToPx())
+                    },
+                )
                 .graphicsLayer {
                     val frame = gaitFrame()
+                    // Keep Piaopiao's hop position and pose in the same layer update.
+                    // Do not relocate the transparent layer in layout while its
+                    // draw transform is also being animated.
+                    if (selectedSkin.id == "piaopiao") {
+                        translationX = frame.xDp.dp.roundToPx().toFloat()
+                        translationY = (-frame.liftDp).dp.roundToPx().toFloat()
+                    }
                     transformOrigin = TransformOrigin(0.5f, 0.91f)
                     scaleX = 1f + frame.squash * 0.55f
                     scaleY = 1f - frame.squash
